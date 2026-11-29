@@ -40,7 +40,7 @@ export function Header({
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const selectedRace = races.find((race) => race.id === raceId)
   const seasons = new Map<number, RaceMeta[]>()
-  for (const race of races) {
+  for (const race of [...races].sort((a, b) => b.year - a.year || b.round - a.round)) {
     const season = seasons.get(race.year) ?? []
     season.push(race)
     seasons.set(race.year, season)
