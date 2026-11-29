@@ -21,7 +21,7 @@ import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +108,10 @@ def normalise(value: str) -> str:
     return " ".join(value.lower().replace("-", " ").split())
 
 
+def race_id(query: str, year: int) -> str:
+    return f"{normalise(query).replace(' ', '-')}-{year}"
+
+
 def pick_race(
     sessions: list[dict[str, Any]],
     meetings: dict[int, dict[str, Any]],
@@ -157,8 +161,13 @@ def pick_race(
         i + 1 for i, s in enumerate(ordered) if s["session_key"] == session["session_key"]
     )
     name = meeting.get("meeting_name") or f"{session.get('country_name')} Grand Prix"
-    slug = f"{normalise(query).replace(' ', '-')}-{session['year']}"
-    return RaceInfo(session=session, meeting=meeting, round_number=round_number, id=slug, name=name)
+    return RaceInfo(
+        session=session,
+        meeting=meeting,
+        round_number=round_number,
+        id=race_id(query, session["year"]),
+        name=name,
+    )
 
 
 def build_lap_arrays(
@@ -812,6 +821,13 @@ def export_race(
             first, last = 0.0, -1.0
         location[driver] = {"x": x, "y": y, "z": z, "first": first, "last": last}
 
+    coverage = max((entry["last"] for entry in location.values()), default=-1.0)
+    if coverage < duration - 180:
+        # Republishing this would freeze every car before the flag.
+        raise RuntimeError(
+            f"Position feed for {info.id} stops {duration - coverage:.0f}s before the flag"
+        )
+
     car_arrays: dict[int, dict[str, list[int | None]] | None] = {}
     for index, driver in enumerate(driver_numbers, start=1):
         log(f"  car data {index:02d}/{len(driver_numbers)}: {codes[driver]}")
@@ -825,26 +841,41 @@ def export_race(
             log(f"  car data unavailable for {codes[driver]}: {reason}")
             car_arrays[driver] = None
 
-    fastest = min(
-        (lap for lap in laps if lap.get("lap_duration") and lap["driver_number"] in location),
-        key=lambda lap: lap["lap_duration"],
-    )
-    log(
-        f"reference lap: {codes[fastest['driver_number']]} lap {fastest['lap_number']} "
-        f"{fastest['lap_duration']}s"
-    )
     circuit_key = session.get("circuit_key")
     circuit = get_circuit_info(year=year, circuit_key=circuit_key) if circuit_key else None
-    fastest_rows = client.get(
-        "/v1/location",
-        {"session_key": session_key, "driver_number": fastest["driver_number"]},
+    # The fastest lap's position feed can be sparse (Monaco 2026), so try the
+    # quick laps in order until one closes a usable circuit.
+    laps_by_pace = sorted(
+        (
+            lap
+            for lap in laps
+            if lap.get("lap_duration")
+            and lap.get("date_start")
+            and lap["driver_number"] in location
+        ),
+        key=lambda lap: lap["lap_duration"],
     )
-    points = track_from_lap(
-        fastest_rows,
-        fastest["date_start"],
-        fastest["lap_duration"],
-    )
-    track, distances = build_track(points, circuit)
+    track = None
+    for lap in laps_by_pace[:10]:
+        try:
+            points = track_from_lap(
+                client.get(
+                    "/v1/location",
+                    {"session_key": session_key, "driver_number": lap["driver_number"]},
+                ),
+                lap["date_start"],
+                lap["lap_duration"],
+            )
+        except RuntimeError:
+            continue
+        log(
+            f"reference lap: {codes[lap['driver_number']]} lap {lap['lap_number']} "
+            f"{lap['lap_duration']}s"
+        )
+        track, distances = build_track(points, circuit)
+        break
+    if track is None:
+        raise RuntimeError(f"No usable reference lap for {info.id}")
 
     status_intervals = build_status_intervals(race_control, t0, duration)
     overtakes = detect_overtakes(
@@ -930,13 +961,26 @@ def export_race(
     }
 
 
+def completed_sessions(sessions: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """OpenF1 lists the whole calendar up front; only finished races have replay data."""
+    return [session for session in sessions if parse_iso(session["date_end"]) < now]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--year", type=int, default=2024)
     parser.add_argument(
         "--races",
         default=DEFAULT_RACES,
-        help="Comma-separated race names, or 'all' for every race session",
+        help="Comma-separated race names, or 'all' for every completed race session",
+    )
+    parser.add_argument(
+        "--missing",
+        action="store_true",
+        help="Only export completed races that are not in races.json yet",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="List the races that would be exported"
     )
     parser.add_argument("--out", type=Path, default=OUT_DIR)
     args = parser.parse_args()
@@ -946,34 +990,30 @@ def main() -> None:
     fastf1.Cache.configure(cache_dir=str(CACHE_DIR / "fastf1"))
     client = OpenF1Client()
 
-    sessions = client.get("/v1/sessions", {"year": args.year, "session_name": "Race"})
+    sessions = [
+        session
+        for session in client.get("/v1/sessions", {"year": args.year, "session_name": "Race"})
+        if not session.get("is_cancelled")
+    ]
+    # Rounds are numbered over the announced calendar, so a race exported later
+    # keeps a stable position in the season list.
+    completed = completed_sessions(sessions, datetime.now(timezone.utc))
+    if not completed:
+        log(f"No completed {args.year} races yet.")
+        return
     meeting_rows = client.get("/v1/meetings", {"year": args.year})
     meetings = {row["meeting_key"]: row for row in meeting_rows}
 
     if args.races.strip().lower() == "all":
         queries = [
             session["circuit_short_name"]
-            for session in sorted(sessions, key=lambda row: row["date_start"])
+            for session in sorted(completed, key=lambda row: row["date_start"])
             if session.get("circuit_short_name")
         ]
         queries = list(dict.fromkeys(queries))
     else:
         queries = [part.strip() for part in args.races.split(",") if part.strip()]
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    races: list[dict[str, Any]] = []
-    for query in queries:
-        payload = export_race(client, sessions, meetings, query, args.year)
-        race_file = args.out / payload["meta"]["file"]
-        race_file.write_text(json.dumps(payload, separators=(",", ":")))
-        size_mb = race_file.stat().st_size / 1_000_000
-        log(
-            f"wrote {race_file.relative_to(ROOT)} ({size_mb:.2f} MB), "
-            f"{len(payload['overtakes'])} overtakes, {len(payload['pits'])} pits"
-        )
-        races.append(payload["meta"])
-
-    races.sort(key=lambda race: (-race["year"], race["round"]))
     races_path = args.out / "races.json"
     existing: list[dict[str, Any]] = []
     if races_path.exists():
@@ -981,6 +1021,49 @@ def main() -> None:
             existing = json.loads(races_path.read_text())
         except json.JSONDecodeError:
             existing = []
+    if args.missing:
+        known = {
+            race["id"]
+            for race in existing
+            if isinstance(race, dict)
+            and "id" in race
+            and (args.out / race.get("file", "missing")).exists()
+        }
+        queries = [query for query in queries if race_id(query, args.year) not in known]
+        if not queries:
+            log(f"No new {args.year} races.")
+            return
+
+    if args.dry_run:
+        log(f"would export {len(queries)} race(s): {', '.join(queries)}")
+        return
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    races: list[dict[str, Any]] = []
+    failures: list[str] = []
+    for query in queries:
+        try:
+            payload = export_race(client, sessions, meetings, query, args.year)
+        except (Exception, SystemExit) as reason:
+            # A failed race stays missing, so the next scheduled run retries it.
+            if not args.missing:
+                raise
+            log(f"skipped {query}: {reason}")
+            failures.append(query)
+            continue
+        race_file = args.out / payload["meta"]["file"]
+        temp_file = race_file.with_name(race_file.name + ".tmp")
+        temp_file.write_text(json.dumps(payload, separators=(",", ":")))
+        temp_file.replace(race_file)
+        size_mb = race_file.stat().st_size / 1_000_000
+        shown = race_file.relative_to(ROOT) if race_file.is_relative_to(ROOT) else race_file
+        log(
+            f"wrote {shown} ({size_mb:.2f} MB), "
+            f"{len(payload['overtakes'])} overtakes, {len(payload['pits'])} pits"
+        )
+        races.append(payload["meta"])
+
+    races.sort(key=lambda race: (-race["year"], race["round"]))
     merged = {race["id"]: race for race in existing if isinstance(race, dict) and "id" in race}
     for race in races:
         merged[race["id"]] = race
@@ -990,6 +1073,8 @@ def main() -> None:
     )
     races_path.write_text(json.dumps(races, indent=2) + "\n")
     log(f"\nwrote {races_path} with {len(races)} races")
+    if failures:
+        log(f"failed this run, retrying next time: {', '.join(failures)}")
 
 
 if __name__ == "__main__":

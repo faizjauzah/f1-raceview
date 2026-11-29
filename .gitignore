@@ -18,6 +18,9 @@ scripts/.venv/
 .env
 .env.local
 
+# Partial writes from an interrupted export
+public/data/*.tmp
+
 # Playwright
 test-results/
 playwright-report/

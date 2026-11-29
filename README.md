@@ -19,7 +19,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
 - Full keyboard control: Space play/pause, arrow-key driver and event navigation, focus-visible rings, a skip link, and live status announcements.
-- The complete 2025 season plus Bahrain, Monaco, and Spa from 2024, in one season-grouped selector.
+- The complete 2025 season, the 2026 season as races complete, plus Bahrain, Monaco, and Spa from 2024, in one season-grouped selector.
 
 ## Stack
 
@@ -62,9 +62,9 @@ Output goes to `public/data/`:
 - `races.json` — the selector catalog, merged with existing entries so adding one race does not remove the others.
 - `<race>-<year>.json` — metadata, track geometry and corners, one-second driver frames, pits, overtakes, and track-status intervals.
 
-Caches live in `.cache/openf1/` and `.cache/fastf1/` and are ignored by git. Adding another race is the same command with another name, or `--races all` to add every race session in a season; commit the regenerated JSON.
+Caches live in `.cache/openf1/` and `.cache/fastf1/` and are ignored by git. Adding another race is the same command with another name, or `--races all` to add every completed race of a season; commit the regenerated JSON. `--missing` exports only races that are not in `races.json` yet, and `--dry-run` lists what would be exported.
 
-To add races in CI, run **Actions → Refresh race data** with the year and either a comma-separated list or `all`. The workflow caches the HTTP responses, exports the JSON, commits it to `main`, and lets the normal deployment run.
+In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the OpenF1 calendar, skips races that have not finished or were cancelled, exports only the ones missing from `races.json`, validates the JSON, and commits to `main`; the normal deployment then publishes it. A failed race is left out, so the next run retries it. To force a specific race to be re-exported, run **Actions → Refresh race data** with the year and a race name. Nothing runs locally: GitHub's scheduler starts the job on GitHub's runners. GitHub disables scheduled workflows after 60 days without repository activity, so after the winter break, run the workflow once manually.
 
 ### Payload shape
 
@@ -72,7 +72,7 @@ To add races in CI, run **Actions → Refresh race data** with the year and eith
 - Frames are one-second keyframes from the winner's start to the winner's chequered flag. The client interpolates positions, so playback stays smooth without shipping 3.7 Hz samples.
 - Car telemetry uses the same one-second frames: speed in km/h, gear, throttle and brake from 0 to 100, and DRS. Missing, sentinel, and corrupt samples are `null`; a driver with no usable running telemetry omits the arrays entirely.
 - Tyres use integer codes: `1` soft, `2` medium, `3` hard, `4` intermediate, `5` wet.
-- Each race is roughly 3.2–4.5 MB raw (about 1 MB gzipped) and under the 6 MB validation limit.
+- Each race is roughly 3.2–7.5 MB raw (up to about 1.8 MB gzipped) and under the 8 MB validation limit; the 2026 season's 22-car grid and longer races produce the largest files.
 
 ## Verify
 
@@ -91,7 +91,7 @@ npm run test:e2e
 2. In **Settings → Pages**, set the source to **GitHub Actions**.
 3. Push to `main`, or run **Actions → Deploy to GitHub Pages**.
 
-`vite.config.ts` derives the base path from `GITHUB_REPOSITORY`, so the project site works under `https://<user>.github.io/<repo>/`. The deploy workflow only runs Node: it validates the committed JSON, builds, uploads `dist/`, and deploys. Python is isolated in the manual refresh workflow.
+`vite.config.ts` derives the base path from `GITHUB_REPOSITORY`, so the project site works under `https://<user>.github.io/<repo>/`. The deploy workflow only runs Node: it validates the committed JSON, builds, uploads `dist/`, and deploys. Python is isolated in the refresh workflow.
 
 ## Architecture
 
@@ -113,7 +113,11 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 - **Car telemetry has gaps.** OpenF1 sends sentinel values for retired cars and occasionally drops samples. The exporter stores nulls, and the follow panel shows "No telemetry" or "Out" rather than inventing data. A 5-second feed outage is held at its last sample.
 - **Pre-start retirements.** A DNS or formation-lap retirement has no in-window location samples; the exporter holds the last known position and removes the car at the green flag.
 - **2025 Miami's lap feed starts at lap 26.** OpenF1 omits laps 2–25 and some lap start times. The exporter recovers the race start from the winner's official duration and interpolates the lap counter across the gap; positions and telemetry are unaffected.
-- **2025 Spain has 19 starters.** Lance Stroll withdrew after qualifying, so that race file has 19 drivers; the validator accepts 19 or 20.
+- **2025 Spain has 19 starters.** Lance Stroll withdrew after qualifying, so that race file has 19 drivers; the validator accepts 19 to 22.
+- **2026 has 22 drivers.** Eleven teams race, so the timing tower, validator, and position ranges cover 19 to 22 cars.
+- **2026 Madring and Kuala Lumpur have no circuit metadata.** FastF1 does not publish corners for them yet, so those replays have no corner markers and overtake locations fall back to sector straights.
+- **OpenF1 mislabelled the 2026 Kuala Lumpur meeting as "Bahrain Grand Prix".** The race file and its id are correct; only the display name comes from the upstream meeting feed. Re-export that race once OpenF1 fixes the name.
+- **Monaco 2026 cannot be exported yet.** OpenF1's position feed for that race ends about 57 minutes in, and the exporter refuses a replay whose cars would freeze before the flag. The daily refresh retries it; the file appears if upstream backfills the gap.
 - Only races where OpenF1 has telemetry (2023+) can be exported.
 
 ## Attribution

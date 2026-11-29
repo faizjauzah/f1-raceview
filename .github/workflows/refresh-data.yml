@@ -1,16 +1,18 @@
 name: Refresh race data
 
 on:
+  # Daily check for races that finished since the last run. Nothing runs on your
+  # machine: GitHub's scheduler starts this job on GitHub's runners.
+  schedule:
+    - cron: "0 8 * * *"
   workflow_dispatch:
     inputs:
       year:
-        description: Season year
-        required: true
-        default: "2024"
+        description: Season year (blank = current year)
+        required: false
       races:
         description: Comma-separated race names, or all for the whole season
-        required: true
-        default: "Bahrain,Monaco,Spa"
+        required: false
 
 permissions:
   contents: write
@@ -24,22 +26,52 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve target
+        id: target
+        env:
+          INPUT_YEAR: ${{ inputs.year }}
+          INPUT_RACES: ${{ inputs.races }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          year="$INPUT_YEAR"
+          races="$INPUT_RACES"
+          args=""
+          if [ -z "$year" ]; then year="$(date -u +%Y)"; fi
+          if [ -z "$races" ]; then races="all"; fi
+          if [ "$EVENT_NAME" = "schedule" ]; then args="--missing"; fi
+          echo "year=$year" >> "$GITHUB_OUTPUT"
+          echo "races=$races" >> "$GITHUB_OUTPUT"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - uses: actions/cache@v4
         with:
           path: |
             .cache/openf1
             .cache/fastf1
-          key: race-data-${{ inputs.year }}-${{ hashFiles('scripts/requirements.txt') }}-${{ inputs.races }}
+          key: race-data-${{ steps.target.outputs.year }}-${{ hashFiles('scripts/requirements.txt') }}-${{ steps.target.outputs.races }}
 
       - run: pip install -r scripts/requirements.txt
 
       - name: Export telemetry JSON
-        run: python scripts/export_race_data.py --year "${{ inputs.year }}" --races "${{ inputs.races }}"
+        env:
+          YEAR: ${{ steps.target.outputs.year }}
+          RACES: ${{ steps.target.outputs.races }}
+          ARGS: ${{ steps.target.outputs.args }}
+        run: python scripts/export_race_data.py --year "$YEAR" --races "$RACES" $ARGS
+
+      # Validation is the gate: a bad export must not reach main.
+      - run: node scripts/validate_data.mjs
 
       - name: Commit refreshed data
         run: |
@@ -50,6 +82,6 @@ jobs:
             echo "Race data unchanged."
             exit 0
           fi
-          git commit -m "chore: refresh race data"
+          git commit -m "chore: refresh ${{ steps.target.outputs.year }} race data"
           git pull --rebase origin main
           git push

@@ -1,5 +1,205 @@
 [
   {
+    "id": "melbourne-2026",
+    "year": 2026,
+    "round": 1,
+    "name": "Australian Grand Prix",
+    "circuitName": "Melbourne",
+    "country": "Australia",
+    "totalLaps": 58,
+    "file": "melbourne-2026.json"
+  },
+  {
+    "id": "shanghai-2026",
+    "year": 2026,
+    "round": 2,
+    "name": "Chinese Grand Prix",
+    "circuitName": "Shanghai",
+    "country": "China",
+    "totalLaps": 56,
+    "file": "shanghai-2026.json"
+  },
+  {
+    "id": "suzuka-2026",
+    "year": 2026,
+    "round": 3,
+    "name": "Japanese Grand Prix",
+    "circuitName": "Suzuka",
+    "country": "Japan",
+    "totalLaps": 53,
+    "file": "suzuka-2026.json"
+  },
+  {
+    "id": "miami-2026",
+    "year": 2026,
+    "round": 4,
+    "name": "Miami Grand Prix",
+    "circuitName": "Miami",
+    "country": "United States",
+    "totalLaps": 57,
+    "file": "miami-2026.json"
+  },
+  {
+    "id": "montreal-2026",
+    "year": 2026,
+    "round": 5,
+    "name": "Canadian Grand Prix",
+    "circuitName": "Montreal",
+    "country": "Canada",
+    "totalLaps": 68,
+    "file": "montreal-2026.json"
+  },
+  {
+    "id": "catalunya-2026",
+    "year": 2026,
+    "round": 7,
+    "name": "Barcelona Grand Prix",
+    "circuitName": "Catalunya",
+    "country": "Spain",
+    "totalLaps": 66,
+    "file": "catalunya-2026.json"
+  },
+  {
+    "id": "spielberg-2026",
+    "year": 2026,
+    "round": 8,
+    "name": "Austrian Grand Prix",
+    "circuitName": "Spielberg",
+    "country": "Austria",
+    "totalLaps": 71,
+    "file": "spielberg-2026.json"
+  },
+  {
+    "id": "silverstone-2026",
+    "year": 2026,
+    "round": 9,
+    "name": "British Grand Prix",
+    "circuitName": "Silverstone",
+    "country": "United Kingdom",
+    "totalLaps": 52,
+    "file": "silverstone-2026.json"
+  },
+  {
+    "id": "spa-francorchamps-2026",
+    "year": 2026,
+    "round": 10,
+    "name": "Belgian Grand Prix",
+    "circuitName": "Spa-Francorchamps",
+    "country": "Belgium",
+    "totalLaps": 44,
+    "file": "spa-francorchamps-2026.json"
+  },
+  {
+    "id": "hungaroring-2026",
+    "year": 2026,
+    "round": 11,
+    "name": "Hungarian Grand Prix",
+    "circuitName": "Hungaroring",
+    "country": "Hungary",
+    "totalLaps": 70,
+    "file": "hungaroring-2026.json"
+  },
+  {
+    "id": "zandvoort-2026",
+    "year": 2026,
+    "round": 12,
+    "name": "Dutch Grand Prix",
+    "circuitName": "Zandvoort",
+    "country": "Netherlands",
+    "totalLaps": 72,
+    "file": "zandvoort-2026.json"
+  },
+  {
+    "id": "monza-2026",
+    "year": 2026,
+    "round": 13,
+    "name": "Italian Grand Prix",
+    "circuitName": "Monza",
+    "country": "Italy",
+    "totalLaps": 53,
+    "file": "monza-2026.json"
+  },
+  {
+    "id": "madring-2026",
+    "year": 2026,
+    "round": 14,
+    "name": "Spanish Grand Prix",
+    "circuitName": "Madring",
+    "country": "Spain",
+    "totalLaps": 57,
+    "file": "madring-2026.json"
+  },
+  {
+    "id": "baku-2026",
+    "year": 2026,
+    "round": 15,
+    "name": "Azerbaijan Grand Prix",
+    "circuitName": "Baku",
+    "country": "Azerbaijan",
+    "totalLaps": 51,
+    "file": "baku-2026.json"
+  },
+  {
+    "id": "kuala-lumpur-2026",
+    "year": 2026,
+    "round": 16,
+    "name": "Bahrain Grand Prix",
+    "circuitName": "Kuala Lumpur",
+    "country": "Bahrain",
+    "totalLaps": 55,
+    "file": "kuala-lumpur-2026.json"
+  },
+  {
+    "id": "singapore-2026",
+    "year": 2026,
+    "round": 17,
+    "name": "Singapore Grand Prix",
+    "circuitName": "Singapore",
+    "country": "Singapore",
+    "totalLaps": 62,
+    "file": "singapore-2026.json"
+  },
+  {
+    "id": "austin-2026",
+    "year": 2026,
+    "round": 18,
+    "name": "United States Grand Prix",
+    "circuitName": "Austin",
+    "country": "United States",
+    "totalLaps": 56,
+    "file": "austin-2026.json"
+  },
+  {
+    "id": "mexico-city-2026",
+    "year": 2026,
+    "round": 19,
+    "name": "Mexico City Grand Prix",
+    "circuitName": "Mexico City",
+    "country": "Mexico",
+    "totalLaps": 71,
+    "file": "mexico-city-2026.json"
+  },
+  {
+    "id": "interlagos-2026",
+    "year": 2026,
+    "round": 20,
+    "name": "S\u00e3o Paulo Grand Prix",
+    "circuitName": "Interlagos",
+    "country": "Brazil",
+    "totalLaps": 71,
+    "file": "interlagos-2026.json"
+  },
+  {
+    "id": "las-vegas-2026",
+    "year": 2026,
+    "round": 21,
+    "name": "Las Vegas Grand Prix",
+    "circuitName": "Las Vegas",
+    "country": "United States",
+    "totalLaps": 50,
+    "file": "las-vegas-2026.json"
+  },
+  {
     "id": "melbourne-2025",
     "year": 2025,
     "round": 1,

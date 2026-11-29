@@ -15,7 +15,6 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
 
   await page.goto('/')
   await expect(page.getByText('RACEVIEW')).toBeVisible()
-  await expect(page.getByText('2025 · Australian Grand Prix')).toBeVisible()
   await expect(page.locator('canvas')).toBeVisible()
 
   await page.keyboard.press('Tab')
@@ -24,8 +23,15 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
   await page.keyboard.press('Enter')
   await expect(page.locator('#main')).toBeFocused()
 
+  await selectRace(page, /2025 · Australian Grand Prix/)
+  await expect(page.getByRole('combobox', { name: 'Select race' })).toHaveText(
+    /2025 · Australian Grand Prix/,
+  )
+
   await page.locator('[data-driver-marker="NOR"]').dispatchEvent('click')
   await expect(page.getByTestId('a11y-status')).toContainText('Driver NOR selected')
+  // Shortcuts are ignored while the race select has focus, as designed.
+  await page.getByRole('region', { name: /3D race track/ }).focus()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
 
@@ -122,7 +128,7 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
 
 test('driver and event lists support arrow keys', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('2025 · Australian Grand Prix')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Select race' })).toHaveText(/Grand Prix/)
   await selectRace(page, /2024 · Bahrain Grand Prix/)
   await expect(page.getByText('VER', { exact: true }).first()).toBeVisible()
 
@@ -145,7 +151,7 @@ test('switches race and loads Monaco', async ({ page }) => {
   })
 
   await page.goto('/')
-  await expect(page.getByText('2025 · Australian Grand Prix')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Select race' })).toHaveText(/Grand Prix/)
   await selectRace(page, /2024 · Monaco Grand Prix/)
   await expect(page.getByRole('combobox', { name: 'Select race' })).toHaveText(
     /2024 · Monaco Grand Prix/,

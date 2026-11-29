@@ -6,6 +6,8 @@ The shared language for a static Formula 1 race replay. A race is a pre-baked se
 
 **Race window**: The interval from the winner's start to the winner's chequered flag. Every race clock value is relative to the start of this window.
 
+**Completed race**: A race session that has finished and was not cancelled. Only completed races have a replay; the announced calendar contains more.
+
 **Frame**: One second of race time containing every driver's position, lap, race position, tyre, and car telemetry. The client interpolates between frames; a frame is not a rendered video frame.
 
 **Playback time**: The current offset from the start of the race window, in seconds. It is independent of wall-clock time.

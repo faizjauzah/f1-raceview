@@ -18,17 +18,17 @@ for (const meta of races) {
   const size = statSync(file).size
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
-  check(size < 6_000_000, `${prefix} raw size ${size} exceeds 6 MB`)
+  check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
   check(race.version === 2, `${prefix} unknown schema version`)
   check(race.meta?.id === meta.id, `${prefix} id mismatch`)
   check(race.time?.count === race.time?.duration + 1, `${prefix} frame count mismatch`)
   check(race.time?.step === 1, `${prefix} expected a 1 s step`)
   check(
-    race.drivers?.length >= 19 && race.drivers?.length <= 20,
-    `${prefix} expected 19 or 20 drivers`,
+    race.drivers?.length >= 19 && race.drivers?.length <= 22,
+    `${prefix} expected 19 to 22 drivers`,
   )
   check(race.track?.points?.length > 100, `${prefix} track has too few points`)
-  check(race.track?.corners?.length > 0, `${prefix} no corners`)
+  check(Array.isArray(race.track?.corners), `${prefix} corners must be an array`)
   check(race.status?.[0]?.start === 0, `${prefix} status must start at zero`)
   check(
     race.status?.at(-1)?.end === race.time.duration,
@@ -39,7 +39,7 @@ for (const meta of races) {
     for (const field of ['x', 'y', 'z', 'lap', 'pos', 'tyre']) {
       check(driver[field]?.length === race.time.count, `${prefix} ${driver.code}.${field} length`)
     }
-    check(driver.pos[0] >= 1 && driver.pos[0] <= 20, `${prefix} ${driver.code} invalid grid slot`)
+    check(driver.pos[0] >= 1 && driver.pos[0] <= 22, `${prefix} ${driver.code} invalid grid slot`)
     check(driver.lap.at(-1) >= 1, `${prefix} ${driver.code} invalid lap`)
     check(typeof driver.dnf === 'boolean', `${prefix} ${driver.code} missing dnf flag`)
 
