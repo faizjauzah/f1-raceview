@@ -140,7 +140,12 @@ export default function App() {
           return
         }
         setRaces(items)
-        setRaceId((current) => current || items[0].id)
+        const latest = items.reduce((newest, item) =>
+          item.year > newest.year || (item.year === newest.year && item.round > newest.round)
+            ? item
+            : newest,
+        )
+        setRaceId((current) => current || latest.id)
       })
       .catch((reason: unknown) => {
         if (!alive) return
