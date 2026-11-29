@@ -100,7 +100,7 @@ export default function App() {
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null)
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
   const [highlight, setHighlight] = useState<HighlightEvent | null>(null)
-  const [timingOpen, setTimingOpen] = useState(true)
+  const [timingOpen, setTimingOpen] = useState(isDesktop)
   const [eventsOpen, setEventsOpen] = useState(isDesktop)
   const previousCamera = useRef<CameraMode>('orbit')
   const timingToggleRef = useRef<HTMLButtonElement>(null)

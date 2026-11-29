@@ -10,8 +10,8 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
   await expect(page.getByRole('complementary', { name: 'Events' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-  // Phone starts as an accordion: live timing open, events collapsed.
-  await expect(page.getByRole('button', { name: 'Collapse live timing' })).toBeVisible()
+  // Phone starts with both panels collapsed so the track stays unobstructed.
+  await expect(page.getByRole('button', { name: 'Expand live timing' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Expand events' })).toBeVisible()
 
   const track = await page.getByRole('region', { name: /3D race track/ }).boundingBox()
@@ -38,6 +38,9 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
   expect((await raceOption.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await page.keyboard.press('Escape')
 
+  // Panels open on demand, then close again.
+  await page.getByRole('button', { name: 'Expand live timing' }).click()
+  await expect(page.getByRole('button', { name: 'Collapse live timing' })).toBeVisible()
   await page.getByRole('button', { name: 'Collapse live timing' }).click()
   await expect(page.getByRole('button', { name: 'Expand live timing' })).toBeVisible()
 
