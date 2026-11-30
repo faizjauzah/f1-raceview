@@ -200,6 +200,16 @@
     "file": "las-vegas-2026.json"
   },
   {
+    "id": "lusail-2026",
+    "year": 2026,
+    "round": 22,
+    "name": "Qatar Grand Prix",
+    "circuitName": "Lusail",
+    "country": "Qatar",
+    "totalLaps": 57,
+    "file": "lusail-2026.json"
+  },
+  {
     "id": "melbourne-2025",
     "year": 2025,
     "round": 1,
