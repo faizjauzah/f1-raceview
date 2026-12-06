@@ -210,6 +210,16 @@
     "file": "lusail-2026.json"
   },
   {
+    "id": "yas-marina-circuit-2026",
+    "year": 2026,
+    "round": 23,
+    "name": "Abu Dhabi Grand Prix",
+    "circuitName": "Yas Marina Circuit",
+    "country": "United Arab Emirates",
+    "totalLaps": 58,
+    "file": "yas-marina-circuit-2026.json"
+  },
+  {
     "id": "melbourne-2025",
     "year": 2025,
     "round": 1,
