@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
-import { sampleDriver, STATUSES } from '@/lib/data'
+import { formatSeconds, sampleDriver, STATUSES } from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
 import type { SceneTransform } from '@/lib/scene'
 import { makeTransform } from '@/lib/scene'
@@ -610,10 +610,28 @@ function EventBeacon({
   const material = useRef<THREE.MeshBasicMaterial>(null)
   const point = highlight.event
   const [x, y, z] = transform.point([point.x, point.y, point.z])
+  // Pit banner: the stop duration leads; an unknown duration is left out.
   const label =
-    highlight.kind === 'overtake'
-      ? `LAP ${highlight.event.lap} · ${highlight.event.locationLabel}`
-      : `LAP ${highlight.event.lap} · PIT`
+    highlight.kind === 'overtake' ? (
+      `LAP ${highlight.event.lap} · ${highlight.event.locationLabel}`
+    ) : (
+      <>
+        {`LAP ${highlight.event.lap} · PIT`}
+        {highlight.event.stopDuration !== null && (
+          <>
+            {' · '}
+            <span className="telemetry text-[11px] font-bold text-amber-400">
+              {formatSeconds(highlight.event.stopDuration)}
+            </span>
+          </>
+        )}
+        {highlight.event.laneDuration !== null && (
+          <span className="text-zinc-400">
+            {` · pit lane ${formatSeconds(highlight.event.laneDuration)}`}
+          </span>
+        )}
+      </>
+    )
 
   useFrame((state) => {
     if (!ring.current || !material.current) return

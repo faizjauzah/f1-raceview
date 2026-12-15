@@ -46,8 +46,8 @@ export type PitStop = {
   driver: string
   lap: number
   raceTime: number
-  duration: number
-  durationKind: 'stop' | 'lane'
+  stopDuration: number | null
+  laneDuration: number | null
   compoundFrom: string | null
   compoundTo: string | null
   x: number

@@ -19,7 +19,7 @@ for (const meta of races) {
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
-  check(race.version === 2, `${prefix} unknown schema version`)
+  check(race.version === 3, `${prefix} unknown schema version`)
   check(race.meta?.id === meta.id, `${prefix} id mismatch`)
   check(race.time?.count === race.time?.duration + 1, `${prefix} frame count mismatch`)
   check(race.time?.step === 1, `${prefix} expected a 1 s step`)
@@ -80,6 +80,17 @@ for (const meta of races) {
       `${prefix} overtake ${event.id} time outside race`,
     )
     check(typeof event.overtakingDriver === 'string', `${prefix} overtake ${event.id} driver code`)
+  }
+  const duration = (value) => value === null || (Number.isFinite(value) && value > 0)
+  for (const event of race.pits) {
+    check(
+      duration(event.stopDuration) && duration(event.laneDuration),
+      `${prefix} pit ${event.id} duration must be a positive number or null`,
+    )
+    check(
+      event.stopDuration !== null || event.laneDuration !== null,
+      `${prefix} pit ${event.id} has neither a stop nor a pit lane duration`,
+    )
   }
 
   console.log(

@@ -699,15 +699,18 @@ def build_pit_stops(
                 break
         index = min(duration, int(round(t)))
         stop = pit.get("stop_duration")
-        lane = pit.get("lane_duration") or pit.get("pit_duration")
+        lane = pit.get("lane_duration")
+        if lane is None:
+            lane = pit.get("pit_duration")
         result.append(
             {
                 "id": f"{driver}-{int(t)}",
                 "driver": codes.get(driver, str(driver)),
                 "lap": lap,
                 "raceTime": round(t, 2),
-                "duration": round(float(stop or lane or 0), 1),
-                "durationKind": "stop" if stop is not None else "lane",
+                # Either may be unknown; one never stands in for the other.
+                "stopDuration": round(float(stop), 1) if stop is not None else None,
+                "laneDuration": round(float(lane), 1) if lane is not None else None,
                 "compoundFrom": compound_from,
                 "compoundTo": compound_to,
                 "x": location[driver]["x"][index],
@@ -945,7 +948,7 @@ def export_race(
     }
 
     return {
-        "version": 2,
+        "version": 3,
         "meta": meta,
         "time": {
             "start": t0.isoformat(),

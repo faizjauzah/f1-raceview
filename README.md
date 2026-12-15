@@ -104,7 +104,7 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 ## Notes and limits
 
 - **Overtakes are heuristic.** There is no official overtake feed. Position changes are paired with the displaced driver, then filtered for pit windows, non-green track status, lapped traffic, and duplicates. Expect occasional missed or extra events at race starts and restarts.
-- **Pit duration is often lane time**, because OpenF1 frequently has no stationary `stop_duration`. The feed marks these as `lane`; stop times are used when available.
+- **Stop durations are often missing.** Each pit stop carries a stop duration (stationary in the box) and a pit lane duration (entry to exit); OpenF1 frequently has no `stop_duration`, notably for all of 2024. A missing value is `null` and shows as `—`; the pit lane duration is never shown in its place.
 - **Monaco 2024 has no red interval in the replay.** The red flag happened during the aborted start, before the classified race restarted; OpenF1's lap timeline starts at the restart. The status parser supports red flags for races where they fall inside the replay window.
 - **Restart position feeds can glitch.** OpenF1's Monaco restart leaves one driver's location stale for roughly the first 30 seconds; the timing tower and event locations are unaffected.
 - **Post-race penalties are not applied.** The replay shows on-track order, so Spa 2024 ends with Russell crossing first even though he was later disqualified.

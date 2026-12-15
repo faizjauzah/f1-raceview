@@ -30,7 +30,13 @@ _Avoid_: speed (alone), velocity
 
 **Overtake event**: A change of race position where the gaining driver takes one place from another driver while both are on track, on the same lap, and outside a pit window.
 
-**Pit stop**: A driver's visit to the pit lane, with the lap, time, duration, and the tyre compounds before and after where known. A lane duration is not the same as a stationary stop duration.
+**Pit stop**: A driver's visit to the pit lane, with the lap, the race clock time it happened, its pit lane duration and stop duration, and the tyre compounds before and after where known.
+
+**Pit lane duration**: The seconds a driver spends in the pit lane on a pit stop, from pit entry to pit exit. This is what "pit time" means.
+_Avoid_: pit time (ambiguous with the race clock time of the stop), lane time
+
+**Stop duration**: The seconds the car stands stationary in its pit box during a pit stop. Always shorter than, and part of, the pit lane duration. Either value may be unknown; an unknown value is never replaced with the other.
+_Avoid_: duration (alone), stationary time
 
 **DNF**: A driver who did not finish. Their car is removed from the replay at the end of their last completed lap.
 

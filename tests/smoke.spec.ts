@@ -92,6 +92,16 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
   await expect(page.getByText(/PER passed RUS/)).toHaveCount(0)
   await selectedOnly.click()
 
+  // Bahrain 2024 has no stop durations: the stop slot holds a dash, the
+  // pit lane duration is still shown, and the banner leaves the stop out.
+  await page.getByRole('button', { name: 'Pit stops' }).click()
+  const firstPit = page.locator('button').filter({ hasText: /pit lane/ }).first()
+  await expect(firstPit).toContainText(/—\s*stop/i)
+  await expect(firstPit).toContainText(/pit lane \d+\.\ds/)
+  await firstPit.click()
+  await expect(page.getByText(/^LAP \d+ · PIT · pit lane \d+\.\ds$/)).toBeVisible()
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+
   const sliderTrack = page.locator('[data-slot="slider-track"]')
   const box = await sliderTrack.boundingBox()
   if (box) {

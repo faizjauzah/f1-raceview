@@ -3,7 +3,7 @@ import { ChevronsRight, ListFilter, MapPin, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Switch } from '@/components/ui/switch'
-import { formatEventTime, raceEvents, TYRES } from '@/lib/data'
+import { formatEventTime, formatSeconds, raceEvents, TYRES } from '@/lib/data'
 import type { FeedItem, RaceData } from '@/types'
 import type { RefObject } from 'react'
 
@@ -269,9 +269,23 @@ export function EventFeed({
                 ) : (
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] leading-snug text-zinc-400">
                     <DriverCode code={item.driver} color={drivers.get(item.driver)?.color} />
-                    <span className="telemetry text-zinc-200">{item.raw.duration.toFixed(1)}s</span>
-                    <span className="text-[9px] uppercase tracking-wider text-zinc-600">
-                      {item.raw.durationKind === 'lane' ? 'lane' : 'stop'}
+                    <span className="ml-0.5 inline-flex items-baseline gap-1">
+                      <span
+                        className={`telemetry text-sm font-bold leading-none ${
+                          item.raw.stopDuration === null ? 'text-zinc-600' : 'text-amber-400'
+                        }`}
+                      >
+                        {formatSeconds(item.raw.stopDuration)}
+                      </span>
+                      <span className="text-[8px] font-semibold uppercase tracking-wider text-amber-500/70">
+                        stop
+                      </span>
+                    </span>
+                    <span className="text-[10px] text-zinc-500">
+                      pit lane{' '}
+                      <span className="telemetry text-zinc-400">
+                        {formatSeconds(item.raw.laneDuration)}
+                      </span>
                     </span>
                     {item.raw.compoundFrom && (
                       <>

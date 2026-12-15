@@ -97,6 +97,11 @@ export function formatEventTime(seconds: number) {
   return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
+/** A pit duration as `2.7s`, or `—` when the feed does not know it. */
+export function formatSeconds(seconds: number | null) {
+  return seconds === null ? '—' : `${seconds.toFixed(1)}s`
+}
+
 export const TYRES: Record<number, { short: string; label: string; className: string }> = {
   0: { short: '?', label: 'Unknown', className: 'border-zinc-700 text-zinc-500' },
   1: { short: 'S', label: 'Soft', className: 'border-red-500/50 text-red-400' },
