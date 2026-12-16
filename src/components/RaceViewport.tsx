@@ -71,6 +71,8 @@ export function RaceViewport({
           transform={transform}
           selectedDriver={selectedDriver}
           onSelectDriver={onSelectDriver}
+          highlight={highlight}
+          follow={cameraMode === 'follow'}
         />
         {highlight && <EventBeacon highlight={highlight} transform={transform} />}
         <CameraRig
@@ -416,13 +418,25 @@ function DriverMarkers({
   transform,
   selectedDriver,
   onSelectDriver,
+  highlight,
+  follow,
 }: {
   race: RaceData
   store: PlaybackStore
   transform: SceneTransform
   selectedDriver: string | null
   onSelectDriver: (code: string) => void
+  highlight: HighlightEvent | null
+  follow: boolean
 }) {
+  const overtake = highlight?.kind === 'overtake' ? highlight.event : null
+  const rival =
+    overtake?.overtakingDriver === selectedDriver
+      ? overtake?.overtakenDriver
+      : overtake?.overtakenDriver === selectedDriver
+        ? overtake?.overtakingDriver
+        : undefined
+
   return (
     <>
       {race.drivers.map((driver) => (
@@ -433,7 +447,19 @@ function DriverMarkers({
           store={store}
           transform={transform}
           selected={selectedDriver === driver.code}
-          dimmed={Boolean(selectedDriver) && selectedDriver !== driver.code}
+          dimmed={
+            Boolean(selectedDriver) && selectedDriver !== driver.code && rival !== driver.code
+          }
+          follow={follow}
+          labelOffset={
+            !follow || !rival
+              ? 0
+              : driver.code === selectedDriver
+                ? -58
+                : driver.code === rival
+                  ? 58
+                  : 0
+          }
           onSelect={() => onSelectDriver(driver.code)}
         />
       ))}
@@ -448,6 +474,8 @@ function DriverMarker({
   transform,
   selected,
   dimmed,
+  follow,
+  labelOffset,
   onSelect,
 }: {
   driver: DriverData
@@ -456,6 +484,9 @@ function DriverMarker({
   transform: SceneTransform
   selected: boolean
   dimmed: boolean
+  follow: boolean
+  /** Pixels to move the label beside the dot, so a battle's labels never cover either car. */
+  labelOffset: number
   onSelect: () => void
 }) {
   const group = useRef<THREE.Group>(null)
@@ -472,7 +503,7 @@ function DriverMarker({
     const sample = sampleDriver(driver, time, race.time.step)
     const [x, y, z] = transform.point([sample.x, sample.y, sample.z])
     group.current.position.set(x, y + 0.35, z)
-    group.current.scale.setScalar(selected ? 1.45 : dimmed ? 0.82 : 1)
+    group.current.scale.setScalar(selected && !follow ? 1.45 : dimmed ? 0.82 : 1)
   })
 
   return (
@@ -501,7 +532,7 @@ function DriverMarker({
           depthWrite
         />
       </mesh>
-      <mesh scale={[1.9, 1.9, 1.9]}>
+      <mesh scale={[1.9, 1.9, 1.9]} visible={!(selected && follow)}>
         <sphereGeometry args={[0.23, 12, 12]} />
         <meshBasicMaterial
           color={color}
@@ -516,7 +547,7 @@ function DriverMarker({
           <meshBasicMaterial color={color} transparent opacity={0.7} depthWrite={false} />
         </mesh>
       )}
-      <Html position={[0, 0.95, 0]} center zIndexRange={[20, 0]}>
+      <Html position={[0, labelOffset ? 0 : 0.95, 0]} center zIndexRange={[20, 0]}>
         <div
           ref={label}
           aria-hidden="true"
@@ -524,7 +555,7 @@ function DriverMarker({
           onClick={() => onSelect()}
           title={`Select ${driver.code}`}
           className="pointer-events-auto cursor-pointer select-none whitespace-nowrap rounded border bg-zinc-950/85 px-1.5 py-0.5 text-[10px] font-semibold leading-none tracking-wide text-zinc-100 backdrop-blur-sm"
-          style={{ borderColor: color }}
+          style={{ borderColor: color, translate: `${labelOffset}px` }}
         >
           {driver.code}
         </div>
@@ -585,7 +616,11 @@ function CameraRig({
     const forward = new THREE.Vector3(ax - x, 0, az - z)
     if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1)
     forward.normalize()
-    const desired = new THREE.Vector3(x, y + 5.5, z).addScaledVector(forward, -16)
+    const side = new THREE.Vector3(-forward.z, 0, forward.x)
+    // High and off to one side, so a car close ahead is not hidden behind the followed car.
+    const desired = new THREE.Vector3(x, y + 11, z)
+      .addScaledVector(forward, -12)
+      .addScaledVector(side, 4)
     camera.position.lerp(desired, 0.1)
     const target = new THREE.Vector3(x, y + 0.7, z).addScaledVector(forward, 4)
     if (controls) {

@@ -30,6 +30,9 @@ _Avoid_: speed (alone), velocity
 
 **Overtake event**: A change of race position where the gaining driver takes one place from another driver while both are on track, on the same lap, and outside a pit window.
 
+**Lead-in**: The race time between the point the replay seeks to and the selected event. It is longer for an overtake event, because the timing feed usually records the change of race position after the cars have passed on track.
+_Avoid_: margin, offset
+
 **Pit stop**: A driver's visit to the pit lane, with the lap, the race clock time it happened, its pit lane duration and stop duration, and the tyre compounds before and after where known.
 
 **Pit lane duration**: The seconds a driver spends in the pit lane on a pit stop, from pit entry to pit exit. This is what "pit time" means.

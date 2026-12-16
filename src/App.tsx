@@ -202,7 +202,8 @@ export default function App() {
   const handleSeekEvent = useCallback(
     (item: FeedItem) => {
       store.pause()
-      store.seek(Math.max(0, item.time - 3))
+      // The timing feed usually records an overtake seconds after the cars pass on track.
+      store.seek(item.time - (item.kind === 'overtake' ? 15 : 3))
       setSelectedDriver(item.driver)
       setHighlight(
         item.kind === 'overtake'

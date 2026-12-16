@@ -14,7 +14,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
 - Live classification tower with position changes, team colours, tyre compound, pit count, and lap.
-- Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to three seconds before the event.
+- Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
 - Larger playback bar with a 48 px play target, 44 px step targets, and a thicker timeline with a 20 px thumb.
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
@@ -38,7 +38,7 @@ Race JSON is committed in `public/data/`, so no Python step is needed to run the
 
 - **Space** — play or pause. This is global, except while a select, slider, switch, tab, link, or text field is focused, where the control keeps its native Space behaviour.
 - **↑ / ↓** — previous or next driver in the running order. Inside the timing tower the focus moves with the selection.
-- **← / →** — previous or next overtake, pit, or retirement event. The replay seeks to three seconds before it and focuses the event card in the right sidebar.
+- **← / →** — previous or next overtake, pit, or retirement event. The replay seeks to 15 seconds before an overtake, or three seconds before a pit stop or retirement, and focuses the event card in the right sidebar.
 - **Enter** — activate the focused button, tab, or link. Anywhere else (the 3D viewport, page background, or the main region) it toggles the follow view: follow the selected driver (or the leader if none is selected), then press Enter again to return to the previous camera.
 - **Escape** — clear the selected driver and pinned event.
 - **Sidebar collapse** — Tab to the collapse button in a sidebar header and press Enter; Tab to the rail button and press Enter to reopen it.
