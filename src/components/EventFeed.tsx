@@ -7,7 +7,23 @@ import { formatEventTime, formatSeconds, raceEvents, TYRES } from '@/lib/data'
 import type { FeedItem, RaceData } from '@/types'
 import type { RefObject } from 'react'
 
-type Filter = 'all' | 'overtake' | 'pit'
+type Filter = 'all' | FeedItem['kind']
+
+const FILTERS: Record<Filter, string> = {
+  all: 'All',
+  overtake: 'Overtakes',
+  pit: 'Pit stops',
+  retirement: 'Retired',
+}
+
+const BADGES: Record<FeedItem['kind'], { label: string; className: string }> = {
+  overtake: {
+    label: 'Overtake',
+    className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
+  },
+  pit: { label: 'Pit', className: 'border-amber-500/30 bg-amber-500/10 text-amber-400' },
+  retirement: { label: 'Retired', className: 'border-red-500/30 bg-red-500/10 text-red-400' },
+}
 
 type EventFeedProps = {
   race: RaceData
@@ -20,9 +36,9 @@ type EventFeedProps = {
 
 function DriverCode({ code, color }: { code: string; color?: string }) {
   return (
-    <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+    <span className="inline-flex items-baseline gap-1 font-medium text-zinc-200">
       <span
-        className="inline-block size-1.5 rounded-full"
+        className="inline-block size-1.5 self-center rounded-full"
         style={{ backgroundColor: color ? `#${color}` : '#71717a' }}
       />
       <span className="telemetry">{code}</span>
@@ -157,9 +173,9 @@ export function EventFeed({
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <ListFilter className="mr-0.5 size-3 shrink-0 text-zinc-500" />
-          {(['all', 'overtake', 'pit'] as const).map((value) => (
+          {(Object.keys(FILTERS) as Filter[]).map((value) => (
             <Button
               key={value}
               variant={filter === value ? 'secondary' : 'ghost'}
@@ -170,7 +186,10 @@ export function EventFeed({
               aria-pressed={filter === value}
               onClick={() => setFilter(value)}
             >
-              {value === 'all' ? 'All' : value === 'overtake' ? 'Overtakes' : 'Pit stops'}
+              {FILTERS[value]}{' '}
+              <span className="telemetry text-zinc-500">
+                {value === 'all' ? all.length : all.filter((item) => item.kind === value).length}
+              </span>
             </Button>
           ))}
         </div>
@@ -242,16 +261,14 @@ export function EventFeed({
                   </span>
                   <span
                     className={`rounded border px-1 py-0.5 text-[8px] font-semibold uppercase tracking-wider ${
-                      item.kind === 'overtake'
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+                      BADGES[item.kind].className
                     }`}
                   >
-                    {item.kind === 'overtake' ? 'Overtake' : 'Pit'}
+                    {BADGES[item.kind].label}
                   </span>
                   <span className="ml-auto flex items-center gap-1 text-[9px] text-zinc-500">
                     <MapPin className="size-2.5" />
-                    {item.kind === 'overtake' ? `P${item.position}` : `L${item.lap}`}
+                    L{item.lap}
                   </span>
                 </div>
 
@@ -261,9 +278,19 @@ export function EventFeed({
                       code={item.driver}
                       color={drivers.get(item.driver)?.color}
                     />{' '}
+                    <span className="telemetry mx-0.5 text-sm font-bold leading-none text-emerald-400">
+                      P{item.position}
+                    </span>{' '}
                     passed{' '}
                     <DriverCode code={item.other} color={drivers.get(item.other)?.color} /> at{' '}
                     <span className="text-zinc-300">{item.label}</span>
+                    <span className="text-zinc-600"> · Lap {item.lap}</span>
+                  </div>
+                ) : item.kind === 'retirement' ? (
+                  <div className="mt-1 text-[11px] leading-snug text-zinc-400">
+                    <DriverCode code={item.driver} color={drivers.get(item.driver)?.color} />{' '}
+                    <span className="telemetry mx-0.5 text-sm font-bold leading-none text-red-400">OUT</span>{' '}
+                    {item.raw.atStart ? 'at the start' : `from P${item.raw.position}`}
                     <span className="text-zinc-600"> · Lap {item.lap}</span>
                   </div>
                 ) : (

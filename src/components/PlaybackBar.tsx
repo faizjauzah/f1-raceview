@@ -103,6 +103,13 @@ export function PlaybackBar({ race, store, snapshot }: PlaybackBarProps) {
                 style={{ left: percent(event.raceTime) }}
               />
             ))}
+            {race.retirements.map((event) => (
+              <div
+                key={`retirement-${event.id}`}
+                className="absolute top-0 h-2 w-px bg-red-500/80"
+                style={{ left: percent(event.raceTime) }}
+              />
+            ))}
           </div>
           <Slider
             value={[snapshot.time]}

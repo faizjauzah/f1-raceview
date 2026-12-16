@@ -207,7 +207,9 @@ export default function App() {
       setHighlight(
         item.kind === 'overtake'
           ? { kind: 'overtake', event: item.raw }
-          : { kind: 'pit', event: item.raw },
+          : item.kind === 'pit'
+            ? { kind: 'pit', event: item.raw }
+            : { kind: 'retirement', event: item.raw },
       )
     },
     [store],
@@ -325,7 +327,7 @@ export default function App() {
         {highlight
           ? highlight.kind === 'overtake'
             ? `Overtake on lap ${highlight.event.lap} at ${highlight.event.locationLabel}.`
-            : `Pit stop on lap ${highlight.event.lap}.`
+            : `${highlight.kind === 'pit' ? 'Pit stop' : 'Retirement'} on lap ${highlight.event.lap}.`
           : ''}
       </div>
 

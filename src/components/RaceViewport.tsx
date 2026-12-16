@@ -614,6 +614,8 @@ function EventBeacon({
   const label =
     highlight.kind === 'overtake' ? (
       `LAP ${highlight.event.lap} · ${highlight.event.locationLabel}`
+    ) : highlight.kind === 'retirement' ? (
+      `LAP ${highlight.event.lap} · RETIRED`
     ) : (
       <>
         {`LAP ${highlight.event.lap} · PIT`}

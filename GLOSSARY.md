@@ -38,7 +38,10 @@ _Avoid_: pit time (ambiguous with the race clock time of the stop), lane time
 **Stop duration**: The seconds the car stands stationary in its pit box during a pit stop. Always shorter than, and part of, the pit lane duration. Either value may be unknown; an unknown value is never replaced with the other.
 _Avoid_: duration (alone), stationary time
 
-**DNF**: A driver who did not finish. Their car is removed from the replay at the end of their last completed lap.
+**DNF**: A driver who did not finish. Their car stays in the replay until their retirement.
+
+**Retirement**: The moment a DNF's car stops for good, with the place it stopped and the race position held at the end of the last completed lap. When no stop is known, it is the end of that lap. The cause is never stated, because the feed does not give one.
+_Avoid_: crash, breakdown
 
 ## Geometry
 

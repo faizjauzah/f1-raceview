@@ -83,13 +83,13 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
 
   const search = page.getByRole('searchbox', { name: 'Search events by driver' })
   await search.fill('Leclerc')
-  await expect(page.getByRole('button', { name: /PER passed LEC/ }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /PER passed RUS/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /PER P\d+ passed LEC/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /PER P\d+ passed RUS/ })).toHaveCount(0)
   await search.fill('')
 
   const selectedOnly = page.getByRole('switch')
   await selectedOnly.click()
-  await expect(page.getByText(/PER passed RUS/)).toHaveCount(0)
+  await expect(page.getByText(/PER P\d+ passed RUS/)).toHaveCount(0)
   await selectedOnly.click()
 
   // Bahrain 2024 has no stop durations: the stop slot holds a dash, the
@@ -100,7 +100,7 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
   await expect(firstPit).toContainText(/pit lane \d+\.\ds/)
   await firstPit.click()
   await expect(page.getByText(/^LAP \d+ · PIT · pit lane \d+\.\ds$/)).toBeVisible()
-  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByRole('button', { name: /^All \d+$/ }).click()
 
   const sliderTrack = page.locator('[data-slot="slider-track"]')
   const box = await sliderTrack.boundingBox()
@@ -151,6 +151,27 @@ test('driver and event lists support arrow keys', async ({ page }) => {
   await firstEvent.focus()
   await page.keyboard.press('ArrowDown')
   await expect(page.getByTestId('a11y-status')).toContainText('Driver PER selected')
+})
+
+test('shows retirements where the car stopped', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2025 · Australian Grand Prix/)
+  await page.getByRole('button', { name: 'Retired 6', exact: true }).click()
+  const events = page.getByRole('complementary', { name: 'Events' })
+  await expect(events.getByText('6 events')).toBeVisible()
+  await expect(events.getByRole('button', { name: /HAD OUT at the start/ })).toBeVisible()
+
+  // Alonso's last completed lap ends at 55:44; the car stops on the next one.
+  const alonso = events.getByRole('button', { name: /ALO OUT from P\d+ · Lap 33/ })
+  await expect(alonso).toContainText('56:22')
+  await alonso.click()
+  await expect(page.getByTestId('a11y-status')).toContainText('Retirement on lap 33')
+  await expect(page.getByText('LAP 33 · RETIRED')).toBeVisible()
+  await expect(page.locator('[data-driver-marker="ALO"]')).toHaveCSS('opacity', '1')
+
+  // Bortoleto stops, then drives again: only the later stop is the retirement.
+  await selectRace(page, /2025 · British Grand Prix/)
+  await expect(events.getByRole('button', { name: /BOR OUT/ })).not.toContainText('07:01')
 })
 
 test('switches race and loads Monaco', async ({ page }) => {

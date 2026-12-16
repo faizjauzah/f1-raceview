@@ -1,4 +1,4 @@
-import type { DriverData, FeedItem, RaceData, RaceMeta } from '@/types'
+import type { DriverData, FeedItem, RaceData, RaceMeta, Retirement } from '@/types'
 
 const BASE = import.meta.env.BASE_URL
 const raceCache = new Map<string, Promise<RaceData>>()
@@ -15,7 +15,7 @@ export function loadRace(file: string): Promise<RaceData> {
   const request = fetch(`${BASE}data/${file}`)
     .then(async (response) => {
       if (!response.ok) throw new Error(`Could not load ${file} (${response.status})`)
-      return (await response.json()) as RaceData
+      return withRetirements((await response.json()) as Omit<RaceData, 'retirements'>)
     })
     .catch((reason: unknown) => {
       raceCache.delete(file)
@@ -23,6 +23,54 @@ export function loadRace(file: string): Promise<RaceData> {
     })
   raceCache.set(file, request)
   return request
+}
+
+/**
+ * The second a DNF's car stops for good, or null when it is still moving at the
+ * end of the data. Later movement only counts as driving with car speed behind
+ * it, so a recovered car stays retired. Positions are in 1/10 m.
+ */
+function findStop(driver: DriverData) {
+  const end = driver.x.length - 1
+  const moved = (from: number, to: number) =>
+    Math.hypot(driver.x[to] - driver.x[from], driver.y[to] - driver.y[from]) / 10
+  const start = Math.ceil(driver.last)
+  let from = start
+  for (let i = end - 10; i >= start; i -= 1) {
+    const speed = driver.speed?.[i] ?? 0
+    // A speed that never changes is a frozen feed, not driving.
+    if (speed > 30 && speed !== driver.speed?.[i + 10] && moved(i, i + 10) > 50) {
+      from = i + 1
+      break
+    }
+  }
+  for (let i = from; i + 15 <= end; i += 1) {
+    if (moved(i, i + 15) < 5) return i
+  }
+  return null
+}
+
+/** Adds each DNF's retirement and keeps its car in the replay until then. */
+function withRetirements(race: Omit<RaceData, 'retirements'>): RaceData {
+  const retirements: Retirement[] = []
+  const drivers = race.drivers.map((driver) => {
+    if (!driver.dnf) return driver
+    const raceTime = findStop(driver) ?? driver.last
+    const index = Math.floor(raceTime)
+    retirements.push({
+      id: driver.code,
+      driver: driver.code,
+      lap: driver.lap[index],
+      raceTime,
+      position: driver.pos[Math.floor(driver.last)],
+      atStart: raceTime === 0,
+      x: driver.x[index],
+      y: driver.y[index],
+      z: driver.z[index],
+    })
+    return { ...driver, last: raceTime }
+  })
+  return { ...race, drivers, retirements }
 }
 
 export function sampleDriver(driver: DriverData, time: number, step: number) {
@@ -66,6 +114,14 @@ export function raceEvents(race: RaceData): FeedItem[] {
     })),
     ...race.pits.map((event) => ({
       kind: 'pit' as const,
+      id: event.id,
+      time: event.raceTime,
+      lap: event.lap,
+      driver: event.driver,
+      raw: event,
+    })),
+    ...race.retirements.map((event) => ({
+      kind: 'retirement' as const,
       id: event.id,
       time: event.raceTime,
       lap: event.lap,
