@@ -199,6 +199,50 @@ test('shows retirements where the car stopped', async ({ page }) => {
   await expect(events.getByRole('button', { name: /BOR OUT/ })).not.toContainText('07:01')
 })
 
+test('shows the interval or the gap in the timing tower', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2025 · British Grand Prix/)
+  await expect(page.getByText('Silverstone').first()).toBeVisible({ timeout: 30_000 })
+  const seek = async (seconds: number) => {
+    const slider = page.getByRole('slider')
+    await slider.focus()
+    await slider.fill(String(seconds))
+  }
+  const time = (code: string) => page.getByTestId(`time-${code}`)
+
+  // Future retirements are not given away at the start.
+  await expect(time('HAD')).not.toHaveText('Out')
+
+  await seek(1290)
+  await expect(time('PIA')).toHaveText('In pit')
+
+  // The official feed has NOR 3.2 s and HUL 1.2 s behind the car ahead here, and HUL 10.0 s off the lead.
+  await seek(2918)
+  await expect(time('PIA')).toHaveText('Interval')
+  await expect(time('NOR')).toHaveText(/^\+3\.[0-4]$/)
+  await expect(time('HUL')).toHaveText(/^\+1\.[0-4]$/)
+  await expect(time('HAD')).toHaveText('Out')
+
+  await page.getByRole('button', { name: 'Gap', exact: true }).click()
+  await expect(time('PIA')).toHaveText('Leader')
+  await expect(time('HUL')).toHaveText(/^\+(9\.[89]|10\.[0-2])$/)
+
+  // The choice survives a reload, and a lapped car shows laps.
+  await page.reload()
+  await selectRace(page, /2025 · British Grand Prix/)
+  await expect(page.getByText('Silverstone').first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Gap', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await seek(5777)
+  await expect(time('TSU')).toHaveText('+1 lap')
+
+  // Times mean nothing while the race is stopped.
+  await selectRace(page, /2026 · Italian Grand Prix/)
+  await expect(page.getByText('Monza').first()).toBeVisible({ timeout: 30_000 })
+  await seek(300)
+  await expect(page.locator('[data-testid^="time-"]').filter({ hasText: '—' }).first()).toBeVisible()
+  await expect(page.locator('[data-testid^="time-"]').filter({ hasText: '+' })).toHaveCount(0)
+})
+
 test('switches race and loads Monaco', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
