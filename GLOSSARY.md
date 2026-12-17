@@ -19,7 +19,7 @@ _Avoid_: speed
 
 **Race position**: A driver's official place in the running order, from 1 to 20. The replay uses the timing feed, not a recomputation from geometry.
 
-**Interval**: The time in seconds between a driver and the nearest running car ahead in race position. It is how long ago that car passed the point where the driver is now.
+**Interval**: The time in seconds between a driver and the nearest running car ahead in race position. It is how long ago that car passed the point where the driver is now. A driver one or more full laps behind that car has an interval in laps, not seconds.
 _Avoid_: delta, gap (for the car ahead)
 
 **Gap**: The time in seconds between a driver and the race leader, measured the same way as the interval. A driver one or more full laps behind has a gap in laps, not seconds.

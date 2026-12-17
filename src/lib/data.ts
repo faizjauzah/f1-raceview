@@ -146,7 +146,7 @@ export function isInPit(race: RaceData, code: string, time: number) {
     (pit) =>
       pit.driver === code &&
       time <= pit.raceTime &&
-      time >= pit.raceTime - (pit.laneDuration ?? pit.stopDuration ?? 0),
+      time >= pit.raceTime - (pit.laneDuration ?? 0),
   )
 }
 

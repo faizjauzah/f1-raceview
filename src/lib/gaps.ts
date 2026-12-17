@@ -9,8 +9,33 @@ const OFF_TRACK = 1000
 const MAX_STEP = 1300
 /** Shorter unbroken stretches, in frames, have too little data to trust. */
 const MIN_STRETCH = 30
+/** A car this fast (km/h) that moves less than this (1/10 m) in a second has a frozen position. */
+const FROZEN_SPEED = 30
+const FROZEN_STEP = 5
+/** Shorter freezes, in frames, are only late samples. */
+const MIN_FREEZE = 3
+
+type Stretch = { start: number; end: number }
+type Progress = { laps: Float64Array; stretches: Stretch[] }
 
 const progressCache = new WeakMap<RaceData, Map<string, Float64Array>>()
+
+/** Marks the frames where the position stands still although the car is driving. */
+function frozenFrames(driver: DriverData) {
+  const count = driver.x.length
+  const frozen = new Uint8Array(count)
+  let start = 1
+  for (let i = 1; i <= count; i += 1) {
+    const still =
+      i < count &&
+      (driver.speed?.[i] ?? 0) > FROZEN_SPEED &&
+      Math.hypot(driver.x[i] - driver.x[i - 1], driver.y[i] - driver.y[i - 1]) <= FROZEN_STEP
+    if (still) continue
+    if (i - start >= MIN_FREEZE) frozen.fill(1, start, i)
+    start = i + 1
+  }
+  return frozen
+}
 
 /**
  * Distance driven at every frame, in laps from the start line. It follows the
@@ -21,7 +46,8 @@ function driverProgress(
   driver: DriverData,
   points: RaceData['track']['points'],
   lapFrames: number,
-) {
+): Progress {
+  const frozen = frozenFrames(driver)
   const segments = points.length - 1
   const starts = new Float64Array(segments + 1)
   for (let j = 0; j < segments; j += 1) {
@@ -55,6 +81,7 @@ function driverProgress(
 
   const count = driver.x.length
   const progress = new Float64Array(count)
+  const stretches: Stretch[] = []
   let stretch = 0
   let known = -1
   // Everyone starts within half a lap of the line. After a break, pick the lap
@@ -64,7 +91,10 @@ function driverProgress(
       known < 0 ? stretch / lapFrames : progress[known] + (stretch - known) / lapFrames
     const shift = end - stretch < MIN_STRETCH ? NaN : Math.round(expected - progress[stretch])
     for (let i = stretch; i < end; i += 1) progress[i] += shift
-    if (!Number.isNaN(shift)) known = end - 1
+    if (!Number.isNaN(shift)) {
+      known = end - 1
+      stretches.push({ start: stretch, end })
+    }
     stretch = end
   }
 
@@ -74,7 +104,7 @@ function driverProgress(
     // Search near the last position first, so crossing sections cannot be confused.
     if (onTrack) project(driver.x[i], driver.y[i], segment - 3, 12)
     if (!onTrack || distance > OFF_TRACK) project(driver.x[i], driver.y[i], 0, segments)
-    const found = distance <= OFF_TRACK
+    const found = distance <= OFF_TRACK && !frozen[i]
     const step = fraction - previous - Math.round(fraction - previous)
     if (onTrack && found && Math.abs(step) * total <= MAX_STEP) {
       progress[i] = progress[i - 1] + step
@@ -85,7 +115,7 @@ function driverProgress(
     onTrack = found
   }
   closeStretch(count)
-  return progress
+  return { laps: progress, stretches }
 }
 
 function median(values: number[]) {
@@ -93,25 +123,30 @@ function median(values: number[]) {
 }
 
 /**
- * Puts every car on the right lap. A glitch at the start can leave one a lap
- * out, which shows as a steady offset from the lap feed that the other cars do
- * not have. The feed itself can be a lap out, but then it is out for everyone.
+ * Puts every car on the right lap. A break in the feed can leave a stretch a
+ * lap out, which shows as a steady offset from the lap feed that the other cars
+ * do not have. The feed itself can be a lap out, but then it is out for everyone.
  */
-function alignLaps(drivers: DriverData[], progress: Float64Array[], count: number) {
-  const offsets: number[][] = drivers.map(() => [])
+function alignLaps(drivers: DriverData[], progress: Progress[], count: number) {
+  const field = new Float64Array(count)
   for (let i = 0; i < count; i += 1) {
-    const running = drivers.flatMap((driver, d) =>
-      i <= driver.last && !Number.isNaN(progress[d][i])
-        ? [{ d, offset: driver.lap[i] - progress[d][i] }]
-        : [],
+    field[i] = median(
+      drivers.flatMap((driver, d) => {
+        const offset = driver.lap[i] - progress[d].laps[i]
+        return i <= driver.last && !Number.isNaN(offset) ? [offset] : []
+      }),
     )
-    if (running.length === 0) continue
-    const field = median(running.map((car) => car.offset))
-    running.forEach((car) => offsets[car.d].push(car.offset - field))
   }
-  offsets.forEach((values, d) => {
-    const shift = values.length > 0 ? Math.round(median(values)) : 0
-    if (shift !== 0) progress[d] = progress[d].map((value) => value + shift)
+  drivers.forEach((driver, d) => {
+    const { laps, stretches } = progress[d]
+    for (const { start, end } of stretches) {
+      const offsets: number[] = []
+      for (let i = start; i < end && i <= driver.last; i += 1) {
+        offsets.push(driver.lap[i] - laps[i] - field[i])
+      }
+      const shift = offsets.length > 0 ? Math.round(median(offsets)) : 0
+      if (shift !== 0) for (let i = start; i < end; i += 1) laps[i] += shift
+    }
   })
 }
 
@@ -123,10 +158,14 @@ function raceProgress(race: RaceData) {
       driverProgress(driver, race.track.points, lapFrames),
     )
     alignLaps(race.drivers, progress, race.time.count)
-    cached = new Map(race.drivers.map((driver, d) => [driver.code, progress[d]]))
+    cached = new Map(race.drivers.map((driver, d) => [driver.code, progress[d].laps]))
     progressCache.set(race, cached)
   }
   return cached
+}
+
+function lapAt(race: RaceData, code: string, index: number) {
+  return race.drivers.find((driver) => driver.code === code)?.lap[index] ?? 0
 }
 
 /**
@@ -147,7 +186,11 @@ export function timeBehind(
   const point = own[index]
   const lead = other[index] - point
   if (!(lead >= 0)) return null
-  if (lead >= 1) return { laps: Math.floor(lead) }
+  if (lead >= 1) {
+    // More laps than the lap feed allows means a position is a lap out.
+    const laps = Math.floor(lead)
+    return laps <= lapAt(race, ahead, index) - lapAt(race, behind, index) ? { laps } : null
+  }
   // Less than a lap that took over two means one of them was stopped: not a real time.
   const oldest = Math.max(0, index - (2 * race.time.count) / race.meta.totalLaps)
   for (let i = index; i > oldest; i -= 1) {
