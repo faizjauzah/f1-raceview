@@ -6,7 +6,7 @@ import { CarTelemetry } from '@/components/CarTelemetry'
 import { formatSeconds, sampleDriver, STATUSES } from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
 import type { SceneTransform } from '@/lib/scene'
-import { makeTransform } from '@/lib/scene'
+import { ELEVATION, findCrossover, GROUND_Y, makeTransform } from '@/lib/scene'
 import type { DriverData, HighlightEvent, RaceData } from '@/types'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
@@ -101,7 +101,7 @@ export function RaceViewport({
             <span className="text-zinc-600"> · {race.meta.year}</span>
           </div>
           <div className="telemetry mt-1 text-[10px] text-zinc-500">
-            {(race.track.length / 1000).toFixed(2)} km · 4× elevation
+            {(race.track.length / 1000).toFixed(2)} km · {ELEVATION}× elevation
           </div>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-zinc-800/70 bg-zinc-950/70 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-zinc-500 backdrop-blur">
@@ -160,7 +160,7 @@ function Sky() {
           minor: { value: new THREE.Color('#1f1f25') },
           major: { value: new THREE.Color('#2a2a31') },
           ground: { value: new THREE.Color('#0b0b0e') },
-          groundY: { value: -0.35 },
+          groundY: { value: GROUND_Y },
         },
         vertexShader: `
           varying vec3 vWorldPosition;
@@ -226,6 +226,13 @@ function Sky() {
   )
 }
 
+/** Width of each track edge line, as a fraction of the track width. */
+const EDGE_WIDTH = 0.06
+/** Opacity of the elevation curtain at the track; it fades to nothing at the ground. */
+const CURTAIN_OPACITY = 0.35
+/** Bridge walls sit just outside the track edge lines, so the two surfaces never overlap. */
+const BRIDGE_EDGE = 1.04
+
 function Track({
   track,
   transform,
@@ -241,60 +248,98 @@ function Track({
     return new THREE.CatmullRomCurve3(points, true, 'centripetal', 0.5)
   }, [track.points, transform])
 
-  const geometry = useMemo(() => {
+  const { road, edges, curtain, bridge } = useMemo(() => {
     const segments = 900
-    const vertices: number[] = []
-    const indices: number[] = []
-    for (let index = 0; index < segments; index += 1) {
+    const samples = Array.from({ length: segments }, (_, index) => {
       const point = curve.getPointAt(index / segments)
       const tangent = curve.getTangentAt(index / segments)
       const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize()
       if (normal.lengthSq() < 0.001) normal.set(1, 0, 0)
-      const left = point.clone().addScaledVector(normal, transform.halfWidth)
-      const right = point.clone().addScaledVector(normal, -transform.halfWidth)
-      vertices.push(left.x, left.y + 0.015, left.z, right.x, right.y + 0.015, right.z)
+      return { point, normal }
+    })
+    const at = (index: number, offset: number) => {
+      const { point, normal } = samples[(index + segments) % segments]
+      return point.clone().addScaledVector(normal, offset * transform.halfWidth)
     }
-    for (let index = 0; index < segments; index += 1) {
-      const a = index * 2
-      const b = a + 1
-      const c = ((index + 1) % segments) * 2
-      const d = c + 1
-      indices.push(a, c, b, b, c, d)
+    // Where the track passes over itself, each edge has a span with a bridge instead of a curtain.
+    const crossover = findCrossover(samples.map(({ point }) => point))
+    const spans = crossover
+      ? [1, -1].map((offset) => {
+          const near = Array.from({ length: 81 }, (_, index) => index - 40)
+          const over = near
+            .map((step) => crossover.upper + step)
+            .filter((index) => {
+              const edge = at(index, offset)
+              return near.some((step) => {
+                const below = at(crossover.lower + step, 0)
+                return Math.hypot(edge.x - below.x, edge.z - below.z) < transform.halfWidth * 1.3
+              })
+            })
+          return { offset, start: over[0], end: over[over.length - 1] }
+        })
+      : []
+    // A closed band between two offsets from the centre line, as fractions of the half width.
+    const band = (from: number, to: number, toGround = false) => {
+      const span = toGround ? spans.find(({ offset }) => offset === from) : undefined
+      const vertices: number[] = []
+      const colors: number[] = []
+      const indices: number[] = []
+      samples.forEach(({ point, normal }, index) => {
+        const a = point.clone().addScaledVector(normal, from * transform.halfWidth)
+        const b = point.clone().addScaledVector(normal, to * transform.halfWidth)
+        vertices.push(a.x, a.y, a.z, b.x, toGround ? GROUND_Y : b.y, b.z)
+        colors.push(1, 1, 1, 1, 1, 1, 1, toGround ? 0 : 1)
+        if (span && (index - span.start + segments) % segments < span.end - span.start) return
+        const next = (index + 1) % segments
+        indices.push(index * 2, next * 2, index * 2 + 1, index * 2 + 1, next * 2, next * 2 + 1)
+      })
+      const buffer = new THREE.BufferGeometry()
+      buffer.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+      buffer.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4))
+      buffer.setIndex(indices)
+      buffer.computeVertexNormals()
+      return buffer
     }
-    const buffer = new THREE.BufferGeometry()
-    buffer.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-    buffer.setIndex(indices)
-    buffer.computeVertexNormals()
-    return buffer
-  }, [curve, transform.halfWidth])
-
-  const edges = useMemo(() => {
-    const left: THREE.Vector3[] = []
-    const right: THREE.Vector3[] = []
-    for (let index = 0; index < 900; index += 1) {
-      const point = curve.getPointAt(index / 900)
-      const tangent = curve.getTangentAt(index / 900)
-      const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize()
-      left.push(point.clone().addScaledVector(normal, transform.halfWidth))
-      right.push(point.clone().addScaledVector(normal, -transform.halfWidth))
+    const bridgeGeometry = () => {
+      const vertices: number[] = []
+      const wall = (a: THREE.Vector3, b: THREE.Vector3, up: number, bottom: number | null) => {
+        const [aTop, bTop] = [a.y + up, b.y + up]
+        const [aLow, bLow] = bottom === null ? [GROUND_Y, GROUND_Y] : [a.y - bottom, b.y - bottom]
+        vertices.push(a.x, aTop, a.z, a.x, aLow, a.z, b.x, bTop, b.z)
+        vertices.push(b.x, bTop, b.z, a.x, aLow, a.z, b.x, bLow, b.z)
+      }
+      for (const { offset, start, end } of spans) {
+        for (let index = start; index < end; index += 1) {
+          wall(at(index, offset * BRIDGE_EDGE), at(index + 1, offset * BRIDGE_EDGE), 0.18, 0.22)
+        }
+      }
+      const [left, right] = spans
+      wall(at(left.start, BRIDGE_EDGE), at(right.start, -BRIDGE_EDGE), -0.02, null)
+      wall(at(left.end, BRIDGE_EDGE), at(right.end, -BRIDGE_EDGE), -0.02, null)
+      const buffer = new THREE.BufferGeometry()
+      buffer.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+      buffer.computeVertexNormals()
+      return buffer
     }
+    const edge = 1 - EDGE_WIDTH * 2
     return {
-      left: new THREE.BufferGeometry().setFromPoints(left),
-      right: new THREE.BufferGeometry().setFromPoints(right),
+      bridge: crossover ? bridgeGeometry() : null,
+      road: band(edge, -edge),
+      edges: [band(1, edge), band(-edge, -1)],
+      curtain: [band(1, 1, true), band(-1, -1, true)],
     }
   }, [curve, transform.halfWidth])
 
   useEffect(() => {
     return () => {
-      geometry.dispose()
-      edges.left.dispose()
-      edges.right.dispose()
+      for (const buffer of [road, ...edges, ...curtain]) buffer.dispose()
+      bridge?.dispose()
     }
-  }, [geometry, edges])
+  }, [road, edges, curtain, bridge])
 
   return (
     <group>
-      <mesh geometry={geometry} receiveShadow>
+      <mesh geometry={road} receiveShadow>
         <meshStandardMaterial
           color="#2a2a31"
           emissive="#0b0b0e"
@@ -303,12 +348,28 @@ function Track({
           side={THREE.DoubleSide}
         />
       </mesh>
-      <lineLoop geometry={edges.left}>
-        <lineBasicMaterial color="#52525b" transparent opacity={0.7} />
-      </lineLoop>
-      <lineLoop geometry={edges.right}>
-        <lineBasicMaterial color="#52525b" transparent opacity={0.7} />
-      </lineLoop>
+      {edges.map((buffer) => (
+        <mesh key={buffer.uuid} geometry={buffer}>
+          <meshBasicMaterial color="#f4f4f5" side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      {bridge && (
+        <mesh geometry={bridge}>
+          <meshStandardMaterial color="#71717a" roughness={0.9} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+      {curtain.map((buffer) => (
+        <mesh key={buffer.uuid} geometry={buffer} renderOrder={-1}>
+          <meshBasicMaterial
+            color="#3f3f46"
+            vertexColors
+            transparent
+            opacity={CURTAIN_OPACITY}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
     </group>
   )
 }
