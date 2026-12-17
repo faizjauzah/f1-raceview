@@ -8,7 +8,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 
 ## What it does
 
-- 3D circuit ribbon with real elevation (4× exaggeration), start/finish gantry, turn markers, and every car smoothly interpolated between one-second frames.
+- 3D circuit ribbon with real elevation (5× exaggeration), white track edge lines, an elevation curtain down to the ground, start/finish gantry, turn markers, and every car smoothly interpolated between one-second frames.
 - Three-column desktop layout: live timing on the left, 3D track in the centre, events on the right; both sidebars stay visible and each collapses to a narrow rail.
 - Phones use a bottom accordion: the track fills the screen, the timer and event headers dock above the playback bar, and only one panel expands at a time. The playback bar puts the timeline above every button.
 - Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom.
@@ -68,7 +68,7 @@ In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the
 
 ### Payload shape
 
-- Coordinates are decimetres; `z` is elevation. The frontend scales the track to a 100-unit scene and applies 4× vertical exaggeration.
+- Coordinates are decimetres; `z` is elevation. The frontend scales the track to a 100-unit scene and applies 5× vertical exaggeration. It also smooths the track height by distance and places cars on that smoothed surface.
 - Frames are one-second keyframes from the winner's start to the winner's chequered flag. The client interpolates positions, so playback stays smooth without shipping 3.7 Hz samples.
 - Car telemetry uses the same one-second frames: speed in km/h, gear, throttle and brake from 0 to 100, and DRS. Missing, sentinel, and corrupt samples are `null`; a driver with no usable running telemetry omits the arrays entirely.
 - Tyres use integer codes: `1` soft, `2` medium, `3` hard, `4` intermediate, `5` wet.

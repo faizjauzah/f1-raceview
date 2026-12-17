@@ -63,6 +63,12 @@ _Avoid_: crash, breakdown
 
 **Elevation exaggeration**: The vertical scale applied to the track's real elevation. It makes gradients visible at the scale of a whole circuit.
 
+**Track edge line**: The white line along each side of the track, marking its limits. It is not a kerb; the circuit metadata has no kerb locations.
+_Avoid_: border, outline
+
+**Elevation curtain**: The translucent wall that falls from the track's edges to the ground. Its height shows how high the track is at that point.
+_Avoid_: shadow, waterfall
+
 **Driver marker**: The clickable dot and code label that represent a driver on the 3D track. Selecting one follows that driver.
 _Avoid_: dot, car dot
 
