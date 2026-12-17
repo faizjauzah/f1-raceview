@@ -570,11 +570,11 @@ def pit_windows(
     windows: list[tuple[int, float, float]] = []
     for pit in pits:
         pit_exit = seconds_between(pit["date"], t0)
-        duration = float(pit.get("lane_duration") or pit.get("pit_duration") or 30)
+        lane_duration = float(pit.get("lane_duration") or pit.get("pit_duration") or 30)
         windows.append(
             (
                 pit["driver_number"],
-                pit_exit - duration - PIT_ENTRY_MARGIN,
+                pit_exit - lane_duration - PIT_ENTRY_MARGIN,
                 pit_exit + PIT_EXIT_MARGIN,
             )
         )
