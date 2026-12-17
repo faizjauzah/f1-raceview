@@ -13,7 +13,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Phones use a bottom accordion: the track fills the screen, the timer and event headers dock above the playback bar, and only one panel expands at a time. The playback bar puts the timeline above every button.
 - Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
-- Live classification tower with position changes, team colours, tyre compound, pit count, and lap.
+- Live classification tower with the interval to the car ahead or the gap to the leader, position changes, team colours, tyre compound, pit count, and lap. Intervals under one second are highlighted.
 - Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
 - Larger playback bar with a 48 px play target, 44 px step targets, and a thicker timeline with a 20 px thumb.
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
@@ -103,6 +103,7 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 
 ## Notes and limits
 
+- **Intervals and gaps are calculated, not official.** The browser works them out from car positions: how long ago the other car passed the same point. They are usually within 0.2 s of the official feed, so they show one decimal. `—` means the time cannot be known: the opening seconds, a red flag, a broken or frozen position feed (most of Hungaroring 2026), or a moment when the order on track does not match the official order.
 - **Overtakes are heuristic.** There is no official overtake feed. Position changes are paired with the displaced driver, then filtered for pit windows, non-green track status, lapped traffic, and duplicates. Expect occasional missed or extra events at race starts and restarts.
 - **Stop durations are often missing.** Each pit stop carries a stop duration (stationary in the box) and a pit lane duration (entry to exit); OpenF1 frequently has no `stop_duration`, notably for all of 2024. A missing value is `null` and shows as `—`; the pit lane duration is never shown in its place.
 - **Monaco 2024 has no red interval in the replay.** The red flag happened during the aborted start, before the classified race restarted; OpenF1's lap timeline starts at the restart. The status parser supports red flags for races where they fall inside the replay window.
