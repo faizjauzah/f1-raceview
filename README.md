@@ -14,7 +14,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
 - Live classification tower with position changes, team colours, tyre compound, pit count, and lap.
-- Overtake and pit-stop feed with driver search, filters, selected-driver filtering, and click-to-seek to three seconds before the event.
+- Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
 - Larger playback bar with a 48 px play target, 44 px step targets, and a thicker timeline with a 20 px thumb.
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
@@ -38,7 +38,7 @@ Race JSON is committed in `public/data/`, so no Python step is needed to run the
 
 - **Space** — play or pause. This is global, except while a select, slider, switch, tab, link, or text field is focused, where the control keeps its native Space behaviour.
 - **↑ / ↓** — previous or next driver in the running order. Inside the timing tower the focus moves with the selection.
-- **← / →** — previous or next overtake or pit event. The replay seeks to three seconds before it and focuses the event card in the right sidebar.
+- **← / →** — previous or next overtake, pit, or retirement event. The replay seeks to 15 seconds before an overtake, or three seconds before a pit stop or retirement, and focuses the event card in the right sidebar.
 - **Enter** — activate the focused button, tab, or link. Anywhere else (the 3D viewport, page background, or the main region) it toggles the follow view: follow the selected driver (or the leader if none is selected), then press Enter again to return to the previous camera.
 - **Escape** — clear the selected driver and pinned event.
 - **Sidebar collapse** — Tab to the collapse button in a sidebar header and press Enter; Tab to the rail button and press Enter to reopen it.
@@ -111,7 +111,8 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 - **Sector labels are approximate.** "Sector N Straight" is derived from thirds of the lap when an overtake is not near a mapped corner.
 - **Collapsing a sidebar resets its local state.** The panel is unmounted, so its search, filters, and scroll position are fresh when reopened.
 - **Car telemetry has gaps.** OpenF1 sends sentinel values for retired cars and occasionally drops samples. The exporter stores nulls, and the follow panel shows "No telemetry" or "Out" rather than inventing data. A 5-second feed outage is held at its last sample.
-- **Pre-start retirements.** A DNS or formation-lap retirement has no in-window location samples; the exporter holds the last known position and removes the car at the green flag.
+- **Pre-start retirements.** A DNS or formation-lap retirement has no in-window location samples; the exporter holds the last known position. The car is removed at the green flag and its event reads "OUT at the start", because the data does not separate the two.
+- **Retirements are derived.** The browser finds where each DNF's car stopped for good from the position and car feeds. If no stop is found, the event falls back to the end of the last completed lap. OpenF1 gives no reason for a retirement, so none is shown.
 - **2025 Miami's lap feed starts at lap 26.** OpenF1 omits laps 2–25 and some lap start times. The exporter recovers the race start from the winner's official duration and interpolates the lap counter across the gap; positions and telemetry are unaffected.
 - **2025 Spain has 19 starters.** Lance Stroll withdrew after qualifying, so that race file has 19 drivers; the validator accepts 19 to 22.
 - **2026 has 22 drivers.** Eleven teams race, so the timing tower, validator, and position ranges cover 19 to 22 cars.

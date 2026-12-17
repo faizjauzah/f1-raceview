@@ -30,6 +30,9 @@ _Avoid_: speed (alone), velocity
 
 **Overtake event**: A change of race position where the gaining driver takes one place from another driver while both are on track, on the same lap, and outside a pit window.
 
+**Lead-in**: The race time between the point the replay seeks to and the selected event. It is longer for an overtake event, because the timing feed usually records the change of race position after the cars have passed on track.
+_Avoid_: margin, offset
+
 **Pit stop**: A driver's visit to the pit lane, with the lap, the race clock time it happened, its pit lane duration and stop duration, and the tyre compounds before and after where known.
 
 **Pit lane duration**: The seconds a driver spends in the pit lane on a pit stop, from pit entry to pit exit. This is what "pit time" means.
@@ -38,7 +41,10 @@ _Avoid_: pit time (ambiguous with the race clock time of the stop), lane time
 **Stop duration**: The seconds the car stands stationary in its pit box during a pit stop. Always shorter than, and part of, the pit lane duration. Either value may be unknown; an unknown value is never replaced with the other.
 _Avoid_: duration (alone), stationary time
 
-**DNF**: A driver who did not finish. Their car is removed from the replay at the end of their last completed lap.
+**DNF**: A driver who did not finish. Their car stays in the replay until their retirement.
+
+**Retirement**: The moment a DNF's car stops for good, with the place it stopped and the race position held at the end of the last completed lap. When no stop is known, it is the end of that lap. The cause is never stated, because the feed does not give one.
+_Avoid_: crash, breakdown
 
 ## Geometry
 

@@ -68,6 +68,19 @@ export type Overtake = {
   z: number
 }
 
+export type Retirement = {
+  id: string
+  driver: string
+  lap: number
+  raceTime: number
+  position: number
+  /** The car never moved in the race window. */
+  atStart: boolean
+  x: number
+  y: number
+  z: number
+}
+
 export type StatusInterval = {
   start: number
   end: number
@@ -92,12 +105,15 @@ export type RaceData = {
   drivers: DriverData[]
   pits: PitStop[]
   overtakes: Overtake[]
+  /** Derived in the browser when the race loads; not in the race file. */
+  retirements: Retirement[]
   status: StatusInterval[]
 }
 
 export type HighlightEvent =
   | { kind: 'overtake'; event: Overtake }
   | { kind: 'pit'; event: PitStop }
+  | { kind: 'retirement'; event: Retirement }
 
 export type FeedItem =
   | {
@@ -118,4 +134,12 @@ export type FeedItem =
       lap: number
       driver: string
       raw: PitStop
+    }
+  | {
+      kind: 'retirement'
+      id: string
+      time: number
+      lap: number
+      driver: string
+      raw: Retirement
     }
