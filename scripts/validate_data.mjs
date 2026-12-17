@@ -80,6 +80,14 @@ for (const meta of races) {
       `${prefix} overtake ${event.id} time outside race`,
     )
     check(typeof event.overtakingDriver === 'string', `${prefix} overtake ${event.id} driver code`)
+    // A pit stop's race time is the pit exit.
+    const pit = race.pits.find(
+      (stop) =>
+        [event.overtakingDriver, event.overtakenDriver].includes(stop.driver) &&
+        event.raceTime >= stop.raceTime - (stop.laneDuration ?? 0) &&
+        event.raceTime <= stop.raceTime,
+    )
+    check(!pit, `${prefix} overtake ${event.id} happens while ${pit?.driver} is in the pit lane`)
   }
   const duration = (value) => value === null || (Number.isFinite(value) && value > 0)
   for (const event of race.pits) {

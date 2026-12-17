@@ -556,14 +556,28 @@ def status_at(intervals: list[dict[str, Any]], t: float) -> int:
     return STATUS_GREEN
 
 
+# Seconds around a pit stop in which lost places still belong to it: the car
+# brakes for the pit entry, and after the exit it rejoins slowly while the timing
+# feed records the change late. Places lost return to the normal rate outside these.
+PIT_ENTRY_MARGIN = 2.0
+PIT_EXIT_MARGIN = 14.0
+
+
 def pit_windows(
     pits: list[dict[str, Any]], t0: datetime
 ) -> list[tuple[int, float, float]]:
+    """OpenF1 dates a pit stop at the pit exit, so the window reaches back from it."""
     windows: list[tuple[int, float, float]] = []
     for pit in pits:
-        start = seconds_between(pit["date"], t0)
-        duration = pit.get("lane_duration") or pit.get("pit_duration") or 30
-        windows.append((pit["driver_number"], start - 4, start + float(duration) + 10))
+        pit_exit = seconds_between(pit["date"], t0)
+        duration = float(pit.get("lane_duration") or pit.get("pit_duration") or 30)
+        windows.append(
+            (
+                pit["driver_number"],
+                pit_exit - duration - PIT_ENTRY_MARGIN,
+                pit_exit + PIT_EXIT_MARGIN,
+            )
+        )
     return windows
 
 
