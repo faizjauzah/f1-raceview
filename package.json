@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "validate:data": "node scripts/validate_data.mjs",
+    "test": "node --test 'tests/unit/*.test.ts'",
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
