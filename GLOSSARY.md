@@ -8,6 +8,9 @@ The shared language for a static Formula 1 race replay. A race is a pre-baked se
 
 **Completed race**: A race session that has finished and was not cancelled. Only completed races have a replay; the announced calendar contains more.
 
+**Data warning**: A known fault in a race's source data, shown to the viewer alongside the replay. The race stays available; the warning says what may look wrong.
+_Avoid_: disclaimer, broken race
+
 **Frame**: One second of race time containing every driver's position, lap, race position, tyre, and car telemetry. The client interpolates between frames; a frame is not a rendered video frame.
 
 **Playback time**: The current offset from the start of the race window, in seconds. It is independent of wall-clock time.
@@ -24,6 +27,14 @@ _Avoid_: delta, gap (for the car ahead)
 
 **Gap**: The time in seconds between a driver and the race leader, measured the same way as the interval. A driver one or more full laps behind has a gap in laps, not seconds.
 _Avoid_: delta, interval (for the leader)
+
+**Lap time**: The duration of one lap by one driver, from crossing the line to crossing it again. Never a race clock value.
+
+**Fastest lap**: The shortest lap time any driver has set so far in the race. It changes hands each time a driver beats it.
+_Avoid_: purple lap (for the record itself)
+
+**Lap chart**: A chart of each driver's race position at the end of each lap. It shows only the laps completed by the current playback time.
+_Avoid_: position chart
 
 **Places gained**: The recent change in a driver's race position. It counts places, never time.
 _Avoid_: delta
@@ -51,6 +62,15 @@ _Avoid_: pit time (ambiguous with the race clock time of the stop), lane time
 
 **Stop duration**: The seconds the car stands stationary in its pit box during a pit stop. Always shorter than, and part of, the pit lane duration. Either value may be unknown; an unknown value is never replaced with the other.
 _Avoid_: duration (alone), stationary time
+
+**Investigation**: The stewards' review of an incident involving one or more drivers. It ends in a penalty, in no further investigation, or after the race, when the feed does not give its outcome.
+_Avoid_: incident (for the review itself), inquiry
+
+**Penalty**: A sanction the stewards give a driver during or straight after the race: a time penalty in seconds, a drive-through, or a stop-go. It never changes the race position the replay shows.
+_Avoid_: punishment, sanction
+
+**Outstanding penalty**: A penalty the driver has not yet served. A time penalty still outstanding at the finish is added to the driver's race time.
+_Avoid_: pending penalty, open penalty
 
 **DNF**: A driver who did not finish. Their car stays in the replay until their retirement.
 
