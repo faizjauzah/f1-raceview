@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronsLeft, Crosshair } from 'lucide-react'
+import { TimingBadges } from '@/components/TimingBadges'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { indexAt, isActive, isInPit, isOut, statusAt, TYRES } from '@/lib/data'
 import { timeBehind } from '@/lib/gaps'
@@ -208,6 +209,7 @@ export function TimingTower({
                       {driver.code}
                     </span>
                     {selected && <Crosshair className="size-3 text-zinc-400" />}
+                    <TimingBadges race={race} code={driver.code} time={time} />
                   </span>
                   <span className="block truncate text-[9px] leading-tight text-zinc-500">
                     {driver.team}

@@ -6,6 +6,12 @@ async function selectRace(page: Page, name: RegExp) {
   await page.getByRole('option', { name }).click()
 }
 
+async function seek(page: Page, seconds: number) {
+  const slider = page.getByRole('slider')
+  await slider.focus()
+  await slider.fill(String(seconds))
+}
+
 test('loads, plays, and seeks to an event without runtime errors', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -203,21 +209,16 @@ test('shows the interval or the gap in the timing tower', async ({ page }) => {
   await page.goto('/')
   await selectRace(page, /2025 · British Grand Prix/)
   await expect(page.getByText('Silverstone').first()).toBeVisible({ timeout: 30_000 })
-  const seek = async (seconds: number) => {
-    const slider = page.getByRole('slider')
-    await slider.focus()
-    await slider.fill(String(seconds))
-  }
   const time = (code: string) => page.getByTestId(`time-${code}`)
 
   // Future retirements are not given away at the start.
   await expect(time('HAD')).not.toHaveText('Out')
 
-  await seek(1290)
+  await seek(page, 1290)
   await expect(time('PIA')).toHaveText('In pit')
 
   // The official feed has NOR 3.2 s and HUL 1.2 s behind the car ahead here, and HUL 10.0 s off the lead.
-  await seek(2918)
+  await seek(page, 2918)
   await expect(time('PIA')).toHaveText('Interval')
   await expect(time('NOR')).toHaveText(/^\+3\.[0-4]$/)
   await expect(time('HUL')).toHaveText(/^\+1\.[0-4]$/)
@@ -232,13 +233,13 @@ test('shows the interval or the gap in the timing tower', async ({ page }) => {
   await selectRace(page, /2025 · British Grand Prix/)
   await expect(page.getByText('Silverstone').first()).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Gap', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await seek(5777)
+  await seek(page, 5777)
   await expect(time('TSU')).toHaveText('+1 lap')
 
   // Times mean nothing while the race is stopped.
   await selectRace(page, /2026 · Italian Grand Prix/)
   await expect(page.getByText('Monza').first()).toBeVisible({ timeout: 30_000 })
-  await seek(300)
+  await seek(page, 300)
   await expect(page.locator('[data-testid^="time-"]').filter({ hasText: '—' }).first()).toBeVisible()
   await expect(page.locator('[data-testid^="time-"]').filter({ hasText: '+' })).toHaveCount(0)
 })
@@ -287,4 +288,28 @@ test('warns about faulty race data and lets the viewer dismiss it', async ({ pag
 
   await page.getByRole('button', { name: 'Dismiss data warning' }).click()
   await expect(page.getByText('Data warning', { exact: true })).toHaveCount(0)
+})
+
+test('shows outstanding penalties and the fastest lap in the timing tower', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2026 · United States Grand Prix/)
+  await expect(page.getByText('Austin').first()).toBeVisible({ timeout: 30_000 })
+  const timing = page.getByRole('complementary', { name: 'Live timing' })
+  const penalty = timing.getByTestId('penalty-RUS')
+
+  // RUS is given 5 s at 826 s and serves it at a stop at 2366 s.
+  await seek(page, 800)
+  await expect(penalty).toHaveCount(0)
+  await seek(page, 900)
+  await expect(penalty).toHaveText(/^\+5s,/)
+  await expect(timing.getByRole('button', { name: /RUS.*5s time penalty outstanding/ })).toBeVisible()
+  await seek(page, 2400)
+  await expect(penalty).toHaveCount(0)
+
+  // LEC takes the fastest lap from HAM at 4176 s.
+  await seek(page, 4100)
+  await expect(timing.getByTestId('fastest-HAM')).toBeVisible()
+  await seek(page, 4200)
+  await expect(timing.getByTestId('fastest-LEC')).toBeVisible()
+  await expect(timing.getByTestId('fastest-HAM')).toHaveCount(0)
 })

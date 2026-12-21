@@ -1,3 +1,4 @@
+import { TimingBadges } from '@/components/TimingBadges'
 import { indexAt, isActive, TYRES } from '@/lib/data'
 import { usePlaybackSnapshot } from '@/lib/playback'
 import type { RaceData } from '@/types'
@@ -121,6 +122,7 @@ export function CarTelemetry({ race, selectedDriver }: CarTelemetryProps) {
           {driver.code}
         </span>
         <span className="telemetry text-[10px] text-zinc-500 sm:text-[11px]">#{driver.number}</span>
+        <TimingBadges race={race} code={driver.code} time={snapshot.time} />
         <span className="hidden min-w-0 truncate text-[10px] text-zinc-400 sm:inline sm:text-[11px]">
           {driver.name}
         </span>
