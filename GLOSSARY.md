@@ -13,6 +13,9 @@ _Avoid_: disclaimer, broken race
 
 **Frame**: One second of race time containing every driver's position, lap, race position, tyre, and car telemetry. The client interpolates between frames; a frame is not a rendered video frame.
 
+**Frozen position**: A position sample that repeats the car's previous x/y while the car is moving. The feed has stopped updating the car's place; the car has not stopped. A car that really stands still, in its pit box or after a retirement, does not have a frozen position.
+_Avoid_: stuck, stale
+
 **Playback time**: The current offset from the start of the race window, in seconds. It is independent of wall-clock time.
 
 **Playback speed**: How fast race time advances relative to wall-clock time, from 1× to 20×.
