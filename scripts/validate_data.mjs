@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dataDir = join(root, 'public', 'data')
 const failures = []
+const dataWarnings = []
+const WARNINGS = ['track-shape', 'car-positions']
 
 function check(condition, message) {
   if (!condition) failures.push(message)
@@ -21,6 +23,17 @@ for (const meta of races) {
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
   check(race.version === 3, `${prefix} unknown schema version`)
   check(race.meta?.id === meta.id, `${prefix} id mismatch`)
+  const warnings = race.meta?.warnings ?? []
+  check(
+    Array.isArray(warnings) && warnings.every((warning) => WARNINGS.includes(warning)),
+    `${prefix} unknown data warning`,
+  )
+  check(
+    JSON.stringify(meta.warnings ?? []) === JSON.stringify(warnings),
+    `${prefix} races.json data warnings differ from the race file`,
+  )
+  // A data warning is shown to the viewer, so the race is still published.
+  if (warnings.length > 0) dataWarnings.push(`${meta.id}: ${warnings.join(', ')}`)
   check(race.time?.count === race.time?.duration + 1, `${prefix} frame count mismatch`)
   check(race.time?.step === 1, `${prefix} expected a 1 s step`)
   check(
@@ -109,6 +122,10 @@ for (const meta of races) {
   )
 }
 
+if (dataWarnings.length > 0) {
+  console.warn(`\n${dataWarnings.length} race(s) with a data warning:`)
+  dataWarnings.forEach((warning) => console.warn(` - ${warning}`))
+}
 if (failures.length > 0) {
   console.error(`\n${failures.length} data validation failure(s):`)
   failures.forEach((failure) => console.error(` - ${failure}`))

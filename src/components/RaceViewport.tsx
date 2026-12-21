@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
+import { DataWarning } from '@/components/DataWarning'
 import { formatSeconds, sampleDriver, STATUSES } from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
 import type { SceneTransform } from '@/lib/scene'
@@ -94,15 +95,18 @@ export function RaceViewport({
       </Canvas>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between p-3 sm:p-4">
-        <div className="rounded-md border border-zinc-800/70 bg-zinc-950/70 px-3 py-2 backdrop-blur">
-          <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">Track</div>
-          <div className="text-[14px] font-medium text-zinc-200">
-            {race.meta.circuitName}
-            <span className="text-zinc-600"> · {race.meta.year}</span>
+        <div className="flex flex-col items-start gap-2">
+          <div className="rounded-md border border-zinc-800/70 bg-zinc-950/70 px-3 py-2 backdrop-blur">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">Track</div>
+            <div className="text-[14px] font-medium text-zinc-200">
+              {race.meta.circuitName}
+              <span className="text-zinc-600"> · {race.meta.year}</span>
+            </div>
+            <div className="telemetry mt-1 text-[10px] text-zinc-500">
+              {(race.track.length / 1000).toFixed(2)} km · {ELEVATION}× elevation
+            </div>
           </div>
-          <div className="telemetry mt-1 text-[10px] text-zinc-500">
-            {(race.track.length / 1000).toFixed(2)} km · {ELEVATION}× elevation
-          </div>
+          <DataWarning meta={race.meta} />
         </div>
         <div className="flex items-center gap-2 rounded-full border border-zinc-800/70 bg-zinc-950/70 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-zinc-500 backdrop-blur">
           <span className={`size-1.5 rounded-full ${statusMeta.dot}`} />
