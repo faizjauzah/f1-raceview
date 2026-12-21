@@ -97,7 +97,11 @@
     "circuitName": "Hungaroring",
     "country": "Hungary",
     "totalLaps": 70,
-    "file": "hungaroring-2026.json"
+    "file": "hungaroring-2026.json",
+    "warnings": [
+      "track-shape",
+      "car-positions"
+    ]
   },
   {
     "id": "zandvoort-2026",
@@ -257,7 +261,10 @@
     "circuitName": "Sakhir",
     "country": "Bahrain",
     "totalLaps": 57,
-    "file": "sakhir-2025.json"
+    "file": "sakhir-2025.json",
+    "warnings": [
+      "car-positions"
+    ]
   },
   {
     "id": "jeddah-2025",

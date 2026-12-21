@@ -1,4 +1,4 @@
-import { Crosshair, Map as MapIcon, Orbit, Radio } from 'lucide-react'
+import { Crosshair, Map as MapIcon, Orbit, Radio, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import {
   Select,
@@ -93,6 +93,12 @@ export function Header({
                   className="min-h-11 py-2.5 pl-3 text-sm sm:min-h-0 sm:py-1 sm:pl-1.5 sm:text-xs"
                 >
                   {race.year} · {race.name}
+                  {race.warnings?.length ? (
+                    <>
+                      <TriangleAlert aria-hidden className="size-3 self-center text-amber-400" />
+                      <span className="sr-only">(data warning)</span>
+                    </>
+                  ) : null}
                 </SelectItem>
               ))}
             </SelectGroup>

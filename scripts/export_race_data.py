@@ -735,6 +735,32 @@ def build_pit_stops(
     return sorted(result, key=lambda item: item["raceTime"])
 
 
+def data_warnings(payload: dict[str, Any]) -> list[str]:
+    """Faults in the source position feed that the viewer is told about."""
+    warnings: list[str] = []
+    points = payload["track"]["points"]
+    stuck = sum(a[:2] == b[:2] for a, b in zip(points, points[1:]))
+    # Hungaroring 2026 has 92% stuck steps; every healthy circuit has none.
+    if stuck > 0.2 * (len(points) - 1):
+        warnings.append("track-shape")
+    for driver in payload["drivers"]:
+        speed, x, y = driver.get("speed"), driver["x"], driver["y"]
+        if not speed:
+            continue
+        # Only frames where the car reports moving count: a parked car is not a fault.
+        moving = [
+            i
+            for i in range(int(driver["first"]) + 1, int(driver["last"]) + 1)
+            if (speed[i] or 0) > 10
+        ]
+        frozen = sum(x[i] == x[i - 1] and y[i] == y[i - 1] for i in moving)
+        # Frozen feeds measure 21-53%; healthy drivers stay under 2%.
+        if moving and frozen > 0.1 * len(moving):
+            warnings.append("car-positions")
+            break
+    return warnings
+
+
 def export_race(
     client: OpenF1Client,
     sessions: list[dict[str, Any]],
@@ -961,7 +987,7 @@ def export_race(
         "file": f"{info.id}.json",
     }
 
-    return {
+    payload = {
         "version": 3,
         "meta": meta,
         "time": {
@@ -976,6 +1002,10 @@ def export_race(
         "overtakes": overtakes,
         "status": status_intervals,
     }
+    warnings = data_warnings(payload)
+    if warnings:
+        meta["warnings"] = warnings
+    return payload
 
 
 def completed_sessions(sessions: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:

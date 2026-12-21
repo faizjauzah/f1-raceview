@@ -7,7 +7,10 @@ export type RaceMeta = {
   country: string
   totalLaps: number
   file: string
+  warnings?: DataWarning[]
 }
+
+export type DataWarning = 'track-shape' | 'car-positions'
 
 export type TrackPoint = [number, number, number]
 

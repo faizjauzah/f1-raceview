@@ -270,3 +270,21 @@ test('switches race and loads Monaco', async ({ page }) => {
   await page.screenshot({ path: 'test-results/spa.png', fullPage: true })
   expect(errors).toEqual([])
 })
+
+test('warns about faulty race data and lets the viewer dismiss it', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2025 · Australian Grand Prix/)
+  await expect(page.getByText('Data warning', { exact: true })).toHaveCount(0)
+
+  await page.locator('[aria-label="Select race"]').click()
+  const faulty = page.getByRole('option', {
+    name: /2026 · Hungarian Grand Prix \(data warning\)/,
+  })
+  await expect(faulty).toBeVisible()
+  await faulty.click()
+  await expect(page.getByText('Track shape is unreliable')).toBeVisible()
+  await expect(page.getByText('Car positions jump')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Dismiss data warning' }).click()
+  await expect(page.getByText('Data warning', { exact: true })).toHaveCount(0)
+})
