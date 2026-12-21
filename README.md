@@ -79,11 +79,15 @@ In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the
 ## Verify
 
 ```bash
+npm test                                              # unit tests, no build needed
+scripts/.venv/bin/python -m unittest discover scripts # exporter unit tests
 npm run build
 npm run validate:data
 npx playwright install chromium   # once
 npm run test:e2e
 ```
+
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus track smoothing and bridges. The Python tests cover overtake events, pit windows, pit durations and data warnings with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
 `test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, race switching, responsive layout, and fails on console or page errors.
 
@@ -93,7 +97,7 @@ npm run test:e2e
 2. In **Settings → Pages**, set the source to **GitHub Actions**.
 3. Push to `main`, or run **Actions → Deploy to GitHub Pages**.
 
-`vite.config.ts` derives the base path from `GITHUB_REPOSITORY`, so the project site works under `https://<user>.github.io/<repo>/`. The deploy workflow only runs Node: it validates the committed JSON, builds, uploads `dist/`, and deploys. Python is isolated in the refresh workflow.
+`vite.config.ts` derives the base path from `GITHUB_REPOSITORY`, so the project site works under `https://<user>.github.io/<repo>/`. The deploy workflow only runs Node: it validates the committed JSON, builds, uploads `dist/`, and deploys. Python runs only in the refresh and unit test workflows.
 
 ## Architecture
 

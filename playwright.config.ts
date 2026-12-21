@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests',
+  // Unit tests run with node:test (`npm test`).
+  testIgnore: 'unit/**',
   timeout: 60_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
