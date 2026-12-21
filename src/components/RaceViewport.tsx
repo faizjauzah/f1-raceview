@@ -28,7 +28,7 @@ type RaceViewportProps = {
   status: number
   loading: boolean
   error: string | null
-  onSelectDriver: (code: string) => void
+  onClickDriver: (code: string) => void
 }
 
 export function RaceViewport({
@@ -40,7 +40,7 @@ export function RaceViewport({
   status,
   loading,
   error,
-  onSelectDriver,
+  onClickDriver,
 }: RaceViewportProps) {
   const transform = useMemo(() => makeTransform(race.track), [race.track])
   const statusMeta = STATUSES[status] ?? STATUSES[1]
@@ -78,7 +78,7 @@ export function RaceViewport({
           store={store}
           transform={transform}
           selectedDriver={selectedDriver}
-          onSelectDriver={onSelectDriver}
+          onClickDriver={onClickDriver}
           highlight={highlight}
           follow={cameraMode === 'follow'}
         />
@@ -489,7 +489,7 @@ function DriverMarkers({
   store,
   transform,
   selectedDriver,
-  onSelectDriver,
+  onClickDriver,
   highlight,
   follow,
 }: {
@@ -497,7 +497,7 @@ function DriverMarkers({
   store: PlaybackStore
   transform: SceneTransform
   selectedDriver: string | null
-  onSelectDriver: (code: string) => void
+  onClickDriver: (code: string) => void
   highlight: HighlightEvent | null
   follow: boolean
 }) {
@@ -532,7 +532,7 @@ function DriverMarkers({
                   ? 58
                   : 0
           }
-          onSelect={() => onSelectDriver(driver.code)}
+          onSelect={() => onClickDriver(driver.code)}
         />
       ))}
     </>

@@ -11,6 +11,9 @@ type TimingTowerProps = {
   race: RaceData
   time: number
   selectedDriver: string | null
+  /** A click on a row: may start or stop follow. */
+  onClickDriver: (code: string) => void
+  /** Arrow keys: change the selection only. */
   onSelectDriver: (code: string) => void
   onCollapse: () => void
   collapseButtonRef: RefObject<HTMLButtonElement | null>
@@ -46,6 +49,7 @@ export function TimingTower({
   race,
   time,
   selectedDriver,
+  onClickDriver,
   onSelectDriver,
   onCollapse,
   collapseButtonRef,
@@ -161,7 +165,7 @@ export function TimingTower({
                   else rowRefs.current.delete(driver.code)
                 }}
                 type="button"
-                onClick={() => onSelectDriver(driver.code)}
+                onClick={() => onClickDriver(driver.code)}
                 onKeyDown={(event) => {
                   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
                   event.preventDefault()

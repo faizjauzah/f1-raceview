@@ -313,3 +313,99 @@ test('shows outstanding penalties and the fastest lap in the timing tower', asyn
   await expect(timing.getByTestId('fastest-LEC')).toBeVisible()
   await expect(timing.getByTestId('fastest-HAM')).toHaveCount(0)
 })
+
+test('clicking a driver starts and stops follow', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2024 · Bahrain Grand Prix/)
+  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+  // Mid-race, so the cars are spread out and their labels do not overlap.
+  await seek(page, 1800)
+
+  const status = page.getByTestId('a11y-status')
+  const follow = page.getByRole('button', { name: 'Follow selected driver' })
+  const orbit = page.getByRole('button', { name: 'Free orbit' })
+  const top = page.getByRole('button', { name: 'Top-down map' })
+  const timing = page.getByRole('complementary', { name: 'Live timing' })
+  const row = (code: string) => timing.getByRole('button', { name: new RegExp(code) }).first()
+
+  await row('VER').click()
+  await expect(status).toContainText('Driver VER selected')
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+
+  await row('LEC').click()
+  await expect(status).toContainText('Driver LEC selected')
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+
+  await row('LEC').click()
+  await expect(status).toContainText('No driver selected')
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+
+  // A driver marker does the same, and follow returns to the view it was entered from.
+  await top.click()
+  await page.locator('[data-driver-marker="VER"]').click()
+  await expect(status).toContainText('Driver VER selected')
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('[data-driver-marker="VER"]').click()
+  await expect(status).toContainText('No driver selected')
+  await expect(top).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('arrows and events change the selection only; Escape leaves follow', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2024 · Bahrain Grand Prix/)
+  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+
+  const status = page.getByTestId('a11y-status')
+  const follow = page.getByRole('button', { name: 'Follow selected driver' })
+  const orbit = page.getByRole('button', { name: 'Free orbit' })
+  const viewport = page.getByRole('region', { name: /3D race track/ })
+  const timing = page.getByRole('complementary', { name: 'Live timing' })
+  const row = (code: string) => timing.getByRole('button', { name: new RegExp(code) }).first()
+  const event = page.locator('button').filter({ hasText: / passed / }).first()
+  const [, passer] = (await event.innerText()).match(/([A-Z]{3})\s+P\d+\s+passed/)!
+
+  await viewport.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(status).toContainText('Driver VER selected')
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+
+  await row('VER').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(status).toContainText('Driver LEC selected')
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+
+  await event.click()
+  await expect(status).toContainText(`Driver ${passer} selected`)
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+
+  // Clicking a driver who is selected but not followed starts follow.
+  await row(passer).click()
+  await expect(status).toContainText(`Driver ${passer} selected`)
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+
+  // Already following: arrows and events move the followed driver and the camera stays in follow.
+  await page.keyboard.press('ArrowDown')
+  await expect(status).not.toContainText(`Driver ${passer} selected`)
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await event.click()
+  await expect(status).toContainText(`Driver ${passer} selected`)
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await viewport.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(status).not.toContainText(`Driver ${passer} selected`)
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+
+  await page.keyboard.press('Escape')
+  await expect(status).toContainText('No driver selected')
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+
+  // Enter and the header button still work with no driver selected (the leader is followed).
+  await page.keyboard.press('Enter')
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Enter')
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await orbit.click()
+  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+})

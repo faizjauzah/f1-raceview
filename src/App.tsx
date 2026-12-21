@@ -191,9 +191,19 @@ export default function App() {
     }
   }, [raceId, races, store])
 
-  const handleSelectDriver = useCallback((code: string) => {
-    setSelectedDriver((current) => (current === code ? null : code))
-  }, [])
+  // Clicking a driver follows them; clicking the selected driver again leaves follow.
+  const handleClickDriver = useCallback(
+    (code: string) => {
+      if (cameraMode === 'follow' && code === selectedDriver) {
+        setSelectedDriver(null)
+        toggleFollow()
+        return
+      }
+      setSelectedDriver(code)
+      if (cameraMode !== 'follow') toggleFollow()
+    },
+    [selectedDriver, cameraMode, toggleFollow],
+  )
 
   const handleCameraChange = useCallback(
     (mode: CameraMode) => {
@@ -250,6 +260,7 @@ export default function App() {
         if (event.key === 'Escape') {
           setSelectedDriver(null)
           setHighlight(null)
+          if (cameraMode === 'follow') toggleFollow()
         }
         return
       }
@@ -302,7 +313,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [race, store, selectedDriver, highlight, events, handleSeekEvent, toggleFollow])
+  }, [race, store, selectedDriver, cameraMode, highlight, events, handleSeekEvent, toggleFollow])
 
   const status = useMemo(() => (race ? statusAt(race, snapshot.time) : 1), [race, snapshot.time])
   const highlightKey = highlight ? `${highlight.kind}:${highlight.event.id}` : null
@@ -365,7 +376,7 @@ export default function App() {
             status={status}
             loading={loading}
             error={error}
-            onSelectDriver={handleSelectDriver}
+            onClickDriver={handleClickDriver}
           />
         </section>
 
@@ -380,7 +391,8 @@ export default function App() {
               race={race}
               time={snapshot.time}
               selectedDriver={selectedDriver}
-              onSelectDriver={handleSelectDriver}
+              onClickDriver={handleClickDriver}
+              onSelectDriver={setSelectedDriver}
               onCollapse={toggleTiming}
               collapseButtonRef={timingToggleRef}
             />

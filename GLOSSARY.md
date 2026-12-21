@@ -44,7 +44,9 @@ _Avoid_: delta
 
 ## Telemetry
 
-**Car telemetry**: The followed car's one-second engine and control samples: car speed, gear, throttle, brake, and DRS state.
+**Car telemetry**: The followed driver's one-second engine and control samples: car speed, gear, throttle, brake, and DRS state.
+
+**Followed driver**: The driver the follow view chases: the selected driver, or the race leader when no driver is selected.
 
 **Car speed**: The car's velocity in km/h at the current playback time, as reported by the car feed; not the playback rate.
 _Avoid_: speed (alone), velocity
@@ -94,7 +96,7 @@ _Avoid_: border, outline
 **Elevation curtain**: The translucent wall that falls from the track's edges to the ground. Its height shows how high the track is at that point.
 _Avoid_: shadow, waterfall
 
-**Driver marker**: The clickable dot and code label that represent a driver on the 3D track. Selecting one follows that driver.
+**Driver marker**: The clickable dot and code label that represent a driver on the 3D track. Clicking one makes that driver the followed driver.
 _Avoid_: dot, car dot
 
 _Avoid_: "track model" for the 3D ribbon; "lap time" for race clock time; "pass" for any position change.
