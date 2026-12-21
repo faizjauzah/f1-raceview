@@ -4,7 +4,14 @@ import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
 import { DataWarning } from '@/components/DataWarning'
-import { formatSeconds, sampleDriver, STATUSES } from '@/lib/data'
+import {
+  formatLapTime,
+  formatPenalty,
+  formatSeconds,
+  sampleDriver,
+  STATUSES,
+  STEWARD_LABELS,
+} from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
 import type { SceneTransform } from '@/lib/scene'
 import { ELEVATION, findCrossover, GROUND_Y, makeTransform } from '@/lib/scene'
@@ -716,6 +723,12 @@ function EventBeacon({
       `LAP ${highlight.event.lap} · ${highlight.event.locationLabel}`
     ) : highlight.kind === 'retirement' ? (
       `LAP ${highlight.event.lap} · RETIRED`
+    ) : highlight.kind === 'fastest' ? (
+      `LAP ${highlight.event.lap} · FASTEST LAP · ${formatLapTime(highlight.event.lapTime)}`
+    ) : highlight.kind === 'penalty' ? (
+      `LAP ${highlight.event.lap} · ${highlight.event.kind === 'served' ? 'SERVED ' : ''}${formatPenalty(highlight.event).toUpperCase()}`
+    ) : highlight.kind === 'investigation' ? (
+      `LAP ${highlight.event.lap} · ${STEWARD_LABELS[highlight.event.kind].toUpperCase()}`
     ) : (
       <>
         {`LAP ${highlight.event.lap} · PIT`}

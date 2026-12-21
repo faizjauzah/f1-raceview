@@ -84,6 +84,35 @@ export type Retirement = {
   z: number
 }
 
+export type StewardEntry = {
+  id: string
+  kind: 'penalty' | 'served' | 'investigation' | 'no-further-investigation' | 'after-race'
+  /** Every car the decision names; one entry per incident. */
+  drivers: string[]
+  penalty: 'time' | 'drive-through' | 'stop-go' | null
+  seconds: number | null
+  reason: string | null
+  raceTime: number
+  lap: number
+  /** Announced after the chequered flag, so placed at the last second. */
+  afterFlag: boolean
+  x: number
+  y: number
+  z: number
+}
+
+/** A moment the race's fastest lap changed hands. */
+export type FastestLap = {
+  id: string
+  driver: string
+  lap: number
+  lapTime: number
+  raceTime: number
+  x: number
+  y: number
+  z: number
+}
+
 export type StatusInterval = {
   start: number
   end: number
@@ -108,15 +137,16 @@ export type RaceData = {
   drivers: DriverData[]
   pits: PitStop[]
   overtakes: Overtake[]
+  stewards: StewardEntry[]
+  fastestLaps: FastestLap[]
   /** Derived in the browser when the race loads; not in the race file. */
   retirements: Retirement[]
   status: StatusInterval[]
 }
 
-export type HighlightEvent =
-  | { kind: 'overtake'; event: Overtake }
-  | { kind: 'pit'; event: PitStop }
-  | { kind: 'retirement'; event: Retirement }
+export type HighlightEvent = {
+  [K in FeedItem['kind']]: { kind: K; event: Extract<FeedItem, { kind: K }>['raw'] }
+}[FeedItem['kind']]
 
 export type FeedItem =
   | {
@@ -145,4 +175,29 @@ export type FeedItem =
       lap: number
       driver: string
       raw: Retirement
+    }
+  | {
+      /** A penalty given, or served. */
+      kind: 'penalty'
+      id: string
+      time: number
+      lap: number
+      driver: string
+      raw: StewardEntry
+    }
+  | {
+      kind: 'investigation'
+      id: string
+      time: number
+      lap: number
+      driver: string
+      raw: StewardEntry
+    }
+  | {
+      kind: 'fastest'
+      id: string
+      time: number
+      lap: number
+      driver: string
+      raw: FastestLap
     }

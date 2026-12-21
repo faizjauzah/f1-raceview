@@ -1,4 +1,4 @@
-import type { DriverData, FeedItem, RaceData, RaceMeta, Retirement } from '@/types'
+import type { DriverData, FeedItem, RaceData, RaceMeta, Retirement, StewardEntry } from '@/types'
 
 const BASE = import.meta.env.BASE_URL
 const raceCache = new Map<string, Promise<RaceData>>()
@@ -128,7 +128,33 @@ export function raceEvents(race: RaceData): FeedItem[] {
       driver: event.driver,
       raw: event,
     })),
+    ...race.stewards.map((event) => ({
+      kind:
+        event.kind === 'penalty' || event.kind === 'served'
+          ? ('penalty' as const)
+          : ('investigation' as const),
+      id: event.id,
+      time: event.raceTime,
+      lap: event.lap,
+      driver: event.drivers[0],
+      raw: event,
+    })),
+    ...race.fastestLaps.map((event) => ({
+      kind: 'fastest' as const,
+      id: event.id,
+      time: event.raceTime,
+      lap: event.lap,
+      driver: event.driver,
+      raw: event,
+    })),
   ].sort((a, b) => a.time - b.time)
+}
+
+/** Every driver an event names, for search and the selected-driver filter. */
+export function eventDrivers(item: FeedItem) {
+  if (item.kind === 'overtake') return [item.driver, item.other]
+  if (item.kind === 'penalty' || item.kind === 'investigation') return item.raw.drivers
+  return [item.driver]
 }
 
 export function isActive(driver: DriverData, time: number) {
@@ -167,6 +193,28 @@ export function formatEventTime(seconds: number) {
 /** A pit duration as `2.7s`, or `—` when the feed does not know it. */
 export function formatSeconds(seconds: number | null) {
   return seconds === null ? '—' : `${seconds.toFixed(1)}s`
+}
+
+/** A lap time as `1:32.345`; never a race clock value. */
+export function formatLapTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  return `${minutes}:${(seconds - minutes * 60).toFixed(3).padStart(6, '0')}`
+}
+
+/** A steward's penalty as `5s time penalty`, `drive-through` or `10s stop-go`. */
+export function formatPenalty(event: StewardEntry) {
+  const seconds = event.seconds === null ? '' : `${event.seconds}s `
+  if (event.penalty === 'time') return `${seconds}time penalty`
+  if (event.penalty === 'stop-go') return `${seconds}stop-go`
+  return 'drive-through'
+}
+
+export const STEWARD_LABELS: Record<StewardEntry['kind'], string> = {
+  penalty: 'Penalty',
+  served: 'Penalty served',
+  investigation: 'Under investigation',
+  'no-further-investigation': 'No further investigation',
+  'after-race': 'Investigated after the race',
 }
 
 export const TYRES: Record<number, { short: string; label: string; className: string }> = {

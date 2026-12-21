@@ -30,6 +30,14 @@ function ignoresEnter(target: EventTarget | null) {
   return target instanceof Element && Boolean(target.closest('button, summary'))
 }
 
+const HIGHLIGHT_NAMES: Record<Exclude<FeedItem['kind'], 'overtake'>, string> = {
+  pit: 'Pit stop',
+  retirement: 'Retirement',
+  penalty: 'Penalty',
+  investigation: 'Investigation',
+  fastest: 'Fastest lap',
+}
+
 const MemoViewport = memo(RaceViewport)
 const MemoHeader = memo(Header)
 const MemoFeed = memo(EventFeed)
@@ -205,13 +213,8 @@ export default function App() {
       // The timing feed usually records an overtake seconds after the cars pass on track.
       store.seek(item.time - (item.kind === 'overtake' ? 15 : 3))
       setSelectedDriver(item.driver)
-      setHighlight(
-        item.kind === 'overtake'
-          ? { kind: 'overtake', event: item.raw }
-          : item.kind === 'pit'
-            ? { kind: 'pit', event: item.raw }
-            : { kind: 'retirement', event: item.raw },
-      )
+      // Each feed kind carries its own raw event, so the pair is always consistent.
+      setHighlight({ kind: item.kind, event: item.raw } as HighlightEvent)
     },
     [store],
   )
@@ -328,7 +331,7 @@ export default function App() {
         {highlight
           ? highlight.kind === 'overtake'
             ? `Overtake on lap ${highlight.event.lap} at ${highlight.event.locationLabel}.`
-            : `${highlight.kind === 'pit' ? 'Pit stop' : 'Retirement'} on lap ${highlight.event.lap}.`
+            : `${HIGHLIGHT_NAMES[highlight.kind]} on lap ${highlight.event.lap}.`
           : ''}
       </div>
 

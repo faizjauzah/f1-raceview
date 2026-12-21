@@ -7,6 +7,8 @@ const dataDir = join(root, 'public', 'data')
 const failures = []
 const dataWarnings = []
 const WARNINGS = ['track-shape', 'car-positions']
+const STEWARD_KINDS = ['penalty', 'served', 'investigation', 'no-further-investigation', 'after-race']
+const PENALTIES = ['time', 'drive-through', 'stop-go']
 
 function check(condition, message) {
   if (!condition) failures.push(message)
@@ -21,7 +23,7 @@ for (const meta of races) {
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
-  check(race.version === 3, `${prefix} unknown schema version`)
+  check(race.version === 4, `${prefix} unknown schema version`)
   check(race.meta?.id === meta.id, `${prefix} id mismatch`)
   const warnings = race.meta?.warnings ?? []
   check(
@@ -116,9 +118,46 @@ for (const meta of races) {
     )
   }
 
+  check(Array.isArray(race.stewards), `${prefix} missing stewards`)
+  check(Array.isArray(race.fastestLaps), `${prefix} missing fastestLaps`)
+  const codes = new Set(race.drivers.map((driver) => driver.code))
+  const inRace = (time) => Number.isFinite(time) && time >= 0 && time <= race.time.duration
+  for (const entry of race.stewards ?? []) {
+    const label = `${prefix} steward entry ${entry.id}`
+    check(inRace(entry.raceTime), `${label} time outside race`)
+    check(STEWARD_KINDS.includes(entry.kind), `${label} unknown kind`)
+    check(
+      entry.drivers?.length > 0 && entry.drivers.every((code) => codes.has(code)),
+      `${label} names a driver not in the race`,
+    )
+    // Decisions after the chequered flag sit on the race window's last second.
+    check(
+      typeof entry.afterFlag === 'boolean' && (!entry.afterFlag || entry.raceTime === race.time.duration),
+      `${label} after-the-flag decision must sit at the last second`,
+    )
+    const isPenalty = entry.kind === 'penalty' || entry.kind === 'served'
+    check(
+      isPenalty ? PENALTIES.includes(entry.penalty) : entry.penalty === null,
+      `${label} penalty type does not match its kind`,
+    )
+    check(
+      entry.penalty !== 'time' || (Number.isInteger(entry.seconds) && entry.seconds > 0),
+      `${label} time penalty needs its seconds`,
+    )
+  }
+  let record = Infinity
+  for (const lap of race.fastestLaps ?? []) {
+    const label = `${prefix} fastest lap ${lap.id}`
+    check(inRace(lap.raceTime), `${label} time outside race`)
+    check(codes.has(lap.driver), `${label} driver not in the race`)
+    check(lap.lapTime > 0 && lap.lapTime < record, `${label} does not beat the record`)
+    record = lap.lapTime
+  }
+
   console.log(
     `${meta.id}: ${(size / 1_000_000).toFixed(2)} MB, ${race.drivers.length} drivers, ` +
-      `${race.overtakes.length} overtakes, ${race.pits.length} pits, ${race.status.length} status intervals`,
+      `${race.overtakes.length} overtakes, ${race.pits.length} pits, ${race.stewards.length} steward decisions, ` +
+      `${race.fastestLaps.length} fastest laps, ${race.status.length} status intervals`,
   )
 }
 

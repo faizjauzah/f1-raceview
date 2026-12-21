@@ -3,7 +3,16 @@ import { ChevronsRight, ListFilter, MapPin, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Switch } from '@/components/ui/switch'
-import { formatEventTime, formatSeconds, raceEvents, TYRES } from '@/lib/data'
+import {
+  eventDrivers,
+  formatEventTime,
+  formatLapTime,
+  formatPenalty,
+  formatSeconds,
+  raceEvents,
+  STEWARD_LABELS,
+  TYRES,
+} from '@/lib/data'
 import type { FeedItem, RaceData } from '@/types'
 import type { RefObject } from 'react'
 
@@ -14,6 +23,9 @@ const FILTERS: Record<Filter, string> = {
   overtake: 'Overtakes',
   pit: 'Pit stops',
   retirement: 'Retired',
+  penalty: 'Penalties',
+  investigation: 'Investigations',
+  fastest: 'Fastest laps',
 }
 
 const BADGES: Record<FeedItem['kind'], { label: string; className: string }> = {
@@ -23,6 +35,18 @@ const BADGES: Record<FeedItem['kind'], { label: string; className: string }> = {
   },
   pit: { label: 'Pit', className: 'border-amber-500/30 bg-amber-500/10 text-amber-400' },
   retirement: { label: 'Retired', className: 'border-red-500/30 bg-red-500/10 text-red-400' },
+  penalty: { label: 'Penalty', className: 'border-orange-500/30 bg-orange-500/10 text-orange-400' },
+  investigation: { label: 'Stewards', className: 'border-sky-500/30 bg-sky-500/10 text-sky-400' },
+  fastest: {
+    label: 'Fastest lap',
+    className: 'border-purple-500/30 bg-purple-500/10 text-purple-400',
+  },
+}
+
+/** The stewards' reason in sentence case: `Causing a collision`. */
+function Reason({ text }: { text: string | null }) {
+  if (!text) return null
+  return <span className="text-zinc-500"> · {text.charAt(0) + text.slice(1).toLowerCase()}</span>
 }
 
 type EventFeedProps = {
@@ -103,15 +127,9 @@ export function EventFeed({
 
   const items = all.filter((item) => {
     if (filter !== 'all' && item.kind !== filter) return false
-    if (!matchesSearch(item.driver) && !(item.kind === 'overtake' && matchesSearch(item.other))) {
-      return false
-    }
-    if (selectedOnly) {
-      if (!selectedDriver) return false
-      if (item.driver !== selectedDriver) {
-        if (!(item.kind === 'overtake' && item.other === selectedDriver)) return false
-      }
-    }
+    const codes = eventDrivers(item)
+    if (!codes.some(matchesSearch)) return false
+    if (selectedOnly && !(selectedDriver && codes.includes(selectedDriver))) return false
     return true
   })
 
@@ -188,7 +206,14 @@ export function EventFeed({
             >
               {FILTERS[value]}{' '}
               <span className="telemetry text-zinc-500">
-                {value === 'all' ? all.length : all.filter((item) => item.kind === value).length}
+                {value === 'all'
+                  ? all.length
+                  : // A served penalty is listed with penalties but is not a new one.
+                    all.filter(
+                      (item) =>
+                        item.kind === value &&
+                        !(item.kind === 'penalty' && item.raw.kind === 'served'),
+                    ).length}
               </span>
             </Button>
           ))}
@@ -291,6 +316,40 @@ export function EventFeed({
                     <DriverCode code={item.driver} color={drivers.get(item.driver)?.color} />{' '}
                     <span className="telemetry mx-0.5 text-sm font-bold leading-none text-red-400">OUT</span>{' '}
                     {item.raw.atStart ? 'at the start' : `from P${item.raw.position}`}
+                    <span className="text-zinc-600"> · Lap {item.lap}</span>
+                  </div>
+                ) : item.kind === 'penalty' ? (
+                  <div className="mt-1 text-[11px] leading-snug text-zinc-400">
+                    <DriverCode code={item.driver} color={drivers.get(item.driver)?.color} />{' '}
+                    {item.raw.kind === 'served' && 'served '}
+                    <span className="font-semibold text-orange-400">
+                      {formatPenalty(item.raw)}
+                    </span>
+                    <Reason text={item.raw.reason} />
+                    <span className="text-zinc-600">
+                      {item.raw.afterFlag ? ' · After the flag' : ` · Lap ${item.lap}`}
+                    </span>
+                  </div>
+                ) : item.kind === 'investigation' ? (
+                  <div className="mt-1 text-[11px] leading-snug text-zinc-400">
+                    {item.raw.drivers.map((code, index) => (
+                      <span key={code}>
+                        {index > 0 && ' · '}
+                        <DriverCode code={code} color={drivers.get(code)?.color} />
+                      </span>
+                    ))}{' '}
+                    <span className="text-zinc-300">{STEWARD_LABELS[item.raw.kind]}</span>
+                    <Reason text={item.raw.reason} />
+                    <span className="text-zinc-600">
+                      {item.raw.afterFlag ? ' · After the flag' : ` · Lap ${item.lap}`}
+                    </span>
+                  </div>
+                ) : item.kind === 'fastest' ? (
+                  <div className="mt-1 text-[11px] leading-snug text-zinc-400">
+                    <DriverCode code={item.driver} color={drivers.get(item.driver)?.color} />{' '}
+                    <span className="telemetry mx-0.5 text-sm font-bold leading-none text-purple-400">
+                      {formatLapTime(item.raw.lapTime)}
+                    </span>
                     <span className="text-zinc-600"> · Lap {item.lap}</span>
                   </div>
                 ) : (

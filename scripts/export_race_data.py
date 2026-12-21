@@ -735,6 +735,151 @@ def build_pit_stops(
     return sorted(result, key=lambda item: item["raceTime"])
 
 
+PENALTY_RE = re.compile(
+    r"(?:(\d+) SECOND )?(TIME|DRIVE THROUGH|STOP/GO|STOP-AND-GO) PENALTY"
+    r" FOR CAR \d+ \(([A-Z]{3})\)(?:\s*-\s*(.+))?"
+)
+PENALTY_TYPES = {"TIME": "time", "DRIVE THROUGH": "drive-through", "STOP/GO": "stop-go", "STOP-AND-GO": "stop-go"}
+INCIDENT_RE = re.compile(
+    r"(?:.* )?INCIDENT INVOLVING CARS? ((?:\d+ \([A-Z]{3}\)(?:, | AND )?)+) "
+    r"(UNDER INVESTIGATION|REVIEWED NO FURTHER INVESTIGATION|NO FURTHER ACTION|WILL BE INVESTIGATED AFTER THE RACE)"
+    r"(?:\s*-\s*(.+))?"
+)
+# "No further action" closes an investigation exactly as "no further investigation" does.
+INCIDENT_KINDS = {
+    "UNDER INVESTIGATION": "investigation",
+    "REVIEWED NO FURTHER INVESTIGATION": "no-further-investigation",
+    "NO FURTHER ACTION": "no-further-investigation",
+    "WILL BE INVESTIGATED AFTER THE RACE": "after-race",
+}
+
+
+def parse_steward_message(message: str) -> dict[str, Any] | None:
+    """One steward decision from race control text, or None when it is noise or unknown.
+
+    The stewards' wording is the only source (ADR 0007), so an unrecognised
+    message is skipped rather than guessed at.
+    """
+    text = re.sub(r"\s*\(\d{2}:\d{2}:\d{2}\)\s*$", "", message.strip())
+    # The stewards correct their own message with a bare "CORRECTION::".
+    prefix = re.match(r"(FIA STEWARDS:|CORRECTION::)\s*(UPDATE:?\s+)?", text)
+    if not prefix:
+        return None
+    text = text[prefix.end():]
+    served = text.startswith("PENALTY SERVED")
+    text = re.sub(r"^PENALTY SERVED\s*-\s*", "", text)
+    incident = None if served else INCIDENT_RE.fullmatch(text)
+    if incident:
+        cars, outcome, reason = incident.groups()
+        return {
+            "kind": INCIDENT_KINDS[outcome],
+            "drivers": re.findall(r"\(([A-Z]{3})\)", cars),
+            "penalty": None,
+            "seconds": None,
+            "reason": reason.strip() if reason else None,
+        }
+    match = PENALTY_RE.fullmatch(text)
+    if not match or (match[2] == "TIME" and not match[1]):
+        return None
+    seconds, kind, code, reason = match.groups()
+    return {
+        "kind": "served" if served else "penalty",
+        "drivers": [code],
+        "penalty": PENALTY_TYPES[kind],
+        "seconds": int(seconds) if seconds else None,
+        "reason": reason.strip() if reason else None,
+    }
+
+
+def build_stewards(
+    race_control: list[dict[str, Any]],
+    t0: datetime,
+    duration: int,
+    codes: dict[int, str],
+    lap_arrays: dict[int, list[int]],
+    location: dict[int, dict[str, list[int]]],
+) -> list[dict[str, Any]]:
+    numbers = {code: number for number, code in codes.items()}
+    entries: list[dict[str, Any]] = []
+    for row in sorted(race_control, key=lambda row: row["date"]):
+        message = str(row.get("message") or "")
+        entry = parse_steward_message(message)
+        if entry is None or not all(code in numbers for code in entry["drivers"]):
+            continue
+        t = seconds_between(row["date"], t0)
+        after_flag = t > duration
+        # Pre-start decisions (grid, formation lap) belong to the start.
+        t = min(float(duration), max(0.0, t))
+        index = int(t)
+        driver = numbers[entry["drivers"][0]]
+        entry.update(
+            raceTime=round(t, 2),
+            lap=lap_arrays[driver][index],
+            afterFlag=after_flag,
+            x=location[driver]["x"][index],
+            y=location[driver]["y"][index],
+            z=location[driver]["z"][index],
+        )
+        if re.match(r"CORRECTION::|FIA STEWARDS:\s*UPDATE", message):
+            # The amended message replaces the latest one it shares a kind and a car with.
+            previous = next(
+                (
+                    i
+                    for i in range(len(entries) - 1, -1, -1)
+                    if entries[i]["kind"] == entry["kind"]
+                    and set(entries[i]["drivers"]) & set(entry["drivers"])
+                ),
+                None,
+            )
+            if previous is not None:
+                del entries[previous]
+        entries.append(entry)
+    for index, entry in enumerate(entries):
+        entry["id"] = str(index)
+    return entries
+
+
+def build_fastest_laps(
+    laps: list[dict[str, Any]],
+    t0: datetime,
+    duration: int,
+    codes: dict[int, str],
+    location: dict[int, dict[str, list[int]]],
+) -> list[dict[str, Any]]:
+    """Each moment the race's fastest lap changed hands, dated at the end of that lap."""
+    timed = sorted(
+        (
+            (seconds_between(lap["date_start"], t0) + lap["lap_duration"], lap)
+            for lap in laps
+            if lap.get("date_start") and lap.get("lap_duration") and lap["driver_number"] in codes
+        ),
+        key=lambda item: item[0],
+    )
+    record = math.inf
+    result: list[dict[str, Any]] = []
+    for end, lap in timed:
+        if lap["lap_duration"] >= record:
+            continue
+        record = lap["lap_duration"]
+        driver = lap["driver_number"]
+        # A back marker can finish its last lap after the winner's flag.
+        t = min(float(duration), max(0.0, end))
+        index = int(t)
+        result.append(
+            {
+                "id": f"{codes[driver]}-{lap['lap_number']}",
+                "driver": codes[driver],
+                "lap": int(lap["lap_number"]),
+                "lapTime": round(float(record), 3),
+                "raceTime": round(t, 2),
+                "x": location[driver]["x"][index],
+                "y": location[driver]["y"][index],
+                "z": location[driver]["z"][index],
+            }
+        )
+    return result
+
+
 def data_warnings(payload: dict[str, Any]) -> list[str]:
     """Faults in the source position feed that the viewer is told about."""
     warnings: list[str] = []
@@ -934,6 +1079,14 @@ def export_race(
         codes,
     )
     pit_stops = build_pit_stops(pits, t0, stints, codes, location, duration)
+    stewards = build_stewards(race_control, t0, duration, codes, lap_arrays, location)
+    fastest_laps = build_fastest_laps(
+        [lap for lap in laps if (lap.get("lap_number") or 0) <= total_laps],
+        t0,
+        duration,
+        codes,
+        location,
+    )
 
     driver_payload = []
     last_lap_end: dict[int, datetime] = {}
@@ -988,7 +1141,7 @@ def export_race(
     }
 
     payload = {
-        "version": 3,
+        "version": 4,
         "meta": meta,
         "time": {
             "start": t0.isoformat(),
@@ -1000,6 +1153,8 @@ def export_race(
         "drivers": driver_payload,
         "pits": pit_stops,
         "overtakes": overtakes,
+        "stewards": stewards,
+        "fastestLaps": fastest_laps,
         "status": status_intervals,
     }
     warnings = data_warnings(payload)
@@ -1106,7 +1261,8 @@ def main() -> None:
         shown = race_file.relative_to(ROOT) if race_file.is_relative_to(ROOT) else race_file
         log(
             f"wrote {shown} ({size_mb:.2f} MB), "
-            f"{len(payload['overtakes'])} overtakes, {len(payload['pits'])} pits"
+            f"{len(payload['overtakes'])} overtakes, {len(payload['pits'])} pits, "
+            f"{len(payload['stewards'])} steward decisions, {len(payload['fastestLaps'])} fastest laps"
         )
         races.append(payload["meta"])
 
