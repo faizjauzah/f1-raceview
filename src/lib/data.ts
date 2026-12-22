@@ -176,6 +176,14 @@ export function isInPit(race: RaceData, code: string, time: number) {
   )
 }
 
+/** A link to a race, with the driver and the playback time in whole seconds when given. */
+export function shareUrl(raceId: string, driver: string | null, time?: number) {
+  const params = new URLSearchParams({ race: raceId })
+  if (time !== undefined) params.set('t', String(Math.floor(time)))
+  if (driver) params.set('driver', driver)
+  return `${window.location.origin}${window.location.pathname}?${params}`
+}
+
 export function formatClock(seconds: number) {
   const total = Math.max(0, Math.floor(seconds))
   const hours = Math.floor(total / 3600)

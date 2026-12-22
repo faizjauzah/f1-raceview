@@ -1,4 +1,5 @@
-import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -7,7 +8,7 @@ import {
   SelectTrigger,
 } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
-import { formatClock, indexAt, STATUSES } from '@/lib/data'
+import { formatClock, indexAt, shareUrl, STATUSES } from '@/lib/data'
 import type { PlaybackSnapshot, PlaybackStore } from '@/lib/playback'
 import type { RaceData } from '@/types'
 
@@ -15,9 +16,30 @@ type PlaybackBarProps = {
   race: RaceData
   store: PlaybackStore
   snapshot: PlaybackSnapshot
+  selectedDriver: string | null
 }
 
-export function PlaybackBar({ race, store, snapshot }: PlaybackBarProps) {
+export function PlaybackBar({ race, store, snapshot, selectedDriver }: PlaybackBarProps) {
+  const [copyResult, setCopyResult] = useState('')
+
+  useEffect(() => {
+    if (!copyResult) return
+    const timer = setTimeout(() => setCopyResult(''), 2000)
+    return () => clearTimeout(timer)
+  }, [copyResult])
+
+  const copyLink = async () => {
+    // Cleared first, so a second copy is announced again.
+    setCopyResult('')
+    try {
+      await navigator.clipboard.writeText(shareUrl(race.meta.id, selectedDriver, store.time))
+      setCopyResult('Link copied')
+    } catch {
+      // Permission denied, or no clipboard at all on a plain http page.
+      setCopyResult('Copy failed')
+    }
+  }
+
   const duration = race.time.duration
   const index = indexAt(snapshot.time, race.time.step, race.time.count)
   const leader =
@@ -149,6 +171,21 @@ export function PlaybackBar({ race, store, snapshot }: PlaybackBarProps) {
               ))}
             </SelectContent>
           </Select>
+        </div>
+
+        <div className="col-span-2 col-start-2 row-start-1 justify-self-end">
+          <Button
+            variant="outline"
+            className="h-10 w-[116px] border-zinc-800 bg-zinc-950 text-xs"
+            onClick={copyLink}
+            aria-label="Copy link"
+          >
+            <Link className="size-3.5" />
+            {copyResult || 'Copy link'}
+          </Button>
+          <span role="status" className="sr-only">
+            {copyResult}
+          </span>
         </div>
       </div>
     </div>

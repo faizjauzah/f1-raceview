@@ -17,6 +17,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Live classification tower with the interval to the car ahead or the gap to the leader, position changes, team colours, tyre compound, pit count, and lap. Intervals under one second are highlighted.
 - Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
 - Larger playback bar with a 48 px play target, 44 px step targets, and a thicker timeline with a 20 px thumb.
+- Shareable links: **Copy link** copies the race, playback time, and selected driver, as `?race=austin-2025&t=1834&driver=VER`. The address bar keeps the race and driver; unknown values are ignored.
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
 - Full keyboard control: Space play/pause, arrow-key driver and event navigation, focus-visible rings, a skip link, and live status announcements.
@@ -90,7 +91,7 @@ npm run test:e2e
 
 `npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing and bridges. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
-`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the lap chart, race switching, responsive layout, and fails on console or page errors.
+`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
 
 ## Deploy to GitHub Pages
 
