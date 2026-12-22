@@ -14,10 +14,9 @@ type LapChartProps = {
 export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }: LapChartProps) {
   const ends = useMemo(() => lapEnds(race), [race])
   const starts = useMemo(() => leaderLapStarts(race), [race])
-  const places = race.drivers.length
   // Percentages of the plot, so the whole race fits any screen without measuring it.
   const x = (lap: number) => ((lap - 1) / (race.meta.totalLaps - 1)) * 100
-  const y = (position: number) => ((position - 0.5) / places) * 100
+  const y = (position: number) => ((position - 0.5) / race.drivers.length) * 100
 
   const laps = starts.map((_, i) => i + 1).filter((lap) => lap === 1 || lap % 5 === 0)
   const positions = race.drivers.map((_, i) => i + 1).filter((p) => p === 1 || p % 5 === 0)
@@ -27,8 +26,8 @@ export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }:
       const done = (ends.get(driver.code) ?? []).filter((end) => end.index <= index)
       const latest = done.at(-1)
       if (!latest) return []
-      const second = race.drivers.slice(0, i).some((other) => other.team === driver.team)
-      return [{ driver, done, latest, second, selected: driver.code === selectedDriver }]
+      const secondDriver = race.drivers.slice(0, i).some((other) => other.team === driver.team)
+      return [{ driver, done, latest, secondDriver, selected: driver.code === selectedDriver }]
     })
     // The selected line is drawn last, on top of the others.
     .sort((a, b) => Number(a.selected) - Number(b.selected))
@@ -53,7 +52,7 @@ export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }:
               <line key={p} x1={0} x2={100} y1={y(p)} y2={y(p)} vectorEffect="non-scaling-stroke" />
             ))}
           </g>
-          {lines.map(({ driver, done, second, selected }) => {
+          {lines.map(({ driver, done, secondDriver, selected }) => {
             const points = done.map((end) => `${x(end.lap)},${y(end.position)}`).join(' ')
             return (
               <g key={driver.code}>
@@ -61,7 +60,7 @@ export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }:
                   points={points}
                   stroke={`#${driver.color}`}
                   strokeWidth={selected ? 3 : 1.75}
-                  strokeDasharray={second ? '5 3' : undefined}
+                  strokeDasharray={secondDriver ? '5 3' : undefined}
                   opacity={selectedDriver && !selected ? 0.2 : 1}
                   vectorEffect="non-scaling-stroke"
                   pointerEvents="none"

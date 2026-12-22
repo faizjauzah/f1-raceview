@@ -418,6 +418,9 @@ for (const [name, viewport] of [
   test(`shows the lap chart and seeks to a lap on ${name}`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
     await page.setViewportSize(viewport)
     await page.goto('/')
     await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 })
@@ -475,3 +478,24 @@ for (const [name, viewport] of [
     expect(errors).toEqual([])
   })
 }
+
+test('clearing the followed driver in the lap chart leaves follow', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2024 · Bahrain Grand Prix/)
+  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+  await seek(page, 1800)
+  const timing = page.getByRole('complementary', { name: 'Live timing' })
+  await timing.getByRole('button', { name: /VER/ }).first().click()
+  await expect(page.getByRole('button', { name: 'Follow selected driver' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+
+  await page.getByRole('button', { name: 'Lap chart' }).click()
+  await page.getByRole('region', { name: 'Lap chart' }).getByRole('button', { name: /^VER/ }).click()
+  await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
+  await expect(page.getByRole('button', { name: 'Free orbit' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})

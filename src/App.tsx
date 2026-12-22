@@ -223,10 +223,18 @@ export default function App() {
     [cameraMode],
   )
 
-  // The lap chart has no camera, so a click only selects; a second click clears, as Escape does.
-  const handleClickLine = useCallback((code: string) => {
-    setSelectedDriver((current) => (current === code ? null : code))
-  }, [])
+  // The lap chart has no camera, so a click only selects. Phones have no Escape: a second click clears.
+  const handleClickLine = useCallback(
+    (code: string) => {
+      if (code !== selectedDriver) {
+        setSelectedDriver(code)
+        return
+      }
+      setSelectedDriver(null)
+      if (cameraMode === 'follow') toggleFollow()
+    },
+    [selectedDriver, cameraMode, toggleFollow],
+  )
 
   const handleSeek = useCallback((time: number) => store.seek(time), [store])
 
