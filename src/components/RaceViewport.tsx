@@ -630,6 +630,8 @@ const CHASE_HEIGHT = 3.5
 const CHASE_LOOK_AHEAD = 2.5
 /** How fast the camera swings to its place behind the car, per second of real time. */
 const CHASE_DAMPING = 4
+/** A larger step in playback time between two rendered frames is a seek, even at 20×. */
+const SEEK_SECONDS = 5
 
 type OrbitLike = {
   target: THREE.Vector3
@@ -651,7 +653,12 @@ function CameraRig({
 }) {
   const camera = useThree((state) => state.camera)
   const controls = useThree((state) => state.controls) as OrbitLike | null
-  const chase = useRef<{ code: string; car: THREE.Vector3; heading: Heading } | null>(null)
+  const chase = useRef<{
+    driver: DriverData
+    time: number
+    car: THREE.Vector3
+    heading: Heading
+  } | null>(null)
 
   useEffect(() => {
     if (!controls) return
@@ -683,19 +690,23 @@ function CameraRig({
     const time = store.time
     const sample = sampleDriver(driver, time, race.time.step)
     const car = new THREE.Vector3(...transform.point([sample.x, sample.y, sample.z]))
-    const previous = chase.current?.code === driver.code ? chase.current : null
-    // A newly followed car may be standing on the grid, so its first direction looks further ahead.
-    const last =
-      previous?.heading ??
-      chaseHeading(sample, sampleDriver(driver, time + 5, race.time.step), [0, -1])
-    const heading = chaseHeading(sample, sampleDriver(driver, time + 1, race.time.step), last)
+    // A seek, another driver or another race makes the last heading belong to another place.
+    const previous = chase.current?.driver === driver ? chase.current : null
+    const sought = previous !== null && Math.abs(time - previous.time) > SEEK_SECONDS
+    const track = transform.direction([sample.x, sample.y, sample.z])
+    const heading = chaseHeading(
+      sample,
+      sampleDriver(driver, time + 1, race.time.step),
+      track,
+      previous && !sought ? previous.heading : track,
+    )
     if (previous) {
       // Travel with the car, so the smoothing below only swings the camera and never trails behind.
       const travelled = car.clone().sub(previous.car)
       camera.position.add(travelled)
       controls.target.add(travelled)
     }
-    chase.current = { code: driver.code, car, heading }
+    chase.current = { driver, time, car, heading }
 
     // Both ends follow the track surface, so a steep hill never hides the car.
     const onTrack = (distance: number) => {
