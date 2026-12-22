@@ -89,7 +89,7 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing and bridges. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges and the chase camera's direction. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
 `test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
 

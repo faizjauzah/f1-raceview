@@ -125,7 +125,7 @@ export function findCrossover(points: ScenePoint[]): { upper: number; lower: num
 /** A unit direction over the ground, as feed x and y (scene x and z). */
 export type Heading = [x: number, y: number]
 
-/** The direction between two feed positions one second apart, or the last one when the car has not moved. */
+/** The direction from one feed position of a car to a later one, or the last one when it has not moved. */
 export function chaseHeading(
   from: { x: number; y: number },
   to: { x: number; y: number },
