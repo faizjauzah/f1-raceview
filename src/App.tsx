@@ -2,15 +2,22 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsLeft, ChevronsRight, Loader2 } from 'lucide-react'
 import { EventFeed } from '@/components/EventFeed'
 import { Header } from '@/components/Header'
+import { LapChart } from '@/components/LapChart'
 import { PlaybackBar } from '@/components/PlaybackBar'
 import { RaceViewport } from '@/components/RaceViewport'
 import { TimingTower } from '@/components/TimingTower'
-import { loadRace, loadRaces, raceEvents, STATUSES, statusAt } from '@/lib/data'
+import { indexAt, loadRace, loadRaces, raceEvents, STATUSES, statusAt } from '@/lib/data'
 import { usePlayback, usePlaybackSnapshot } from '@/lib/playback'
 import type { FeedItem, HighlightEvent, RaceData, RaceMeta } from '@/types'
 import type { RefObject } from 'react'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
+type CentreView = 'track' | 'chart'
+
+const VIEWS: { id: CentreView; label: string }[] = [
+  { id: 'track', label: 'Track' },
+  { id: 'chart', label: 'Lap chart' },
+]
 
 function isDesktop() {
   return window.matchMedia('(min-width: 1024px)').matches
@@ -41,6 +48,7 @@ const HIGHLIGHT_NAMES: Record<Exclude<FeedItem['kind'], 'overtake'>, string> = {
 const MemoViewport = memo(RaceViewport)
 const MemoHeader = memo(Header)
 const MemoFeed = memo(EventFeed)
+const MemoLapChart = memo(LapChart)
 
 function FullScreenLoader({ error }: { error?: string | null }) {
   return (
@@ -107,6 +115,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null)
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
+  const [view, setView] = useState<CentreView>('track')
   const [highlight, setHighlight] = useState<HighlightEvent | null>(null)
   const [timingOpen, setTimingOpen] = useState(isDesktop)
   const [eventsOpen, setEventsOpen] = useState(isDesktop)
@@ -209,9 +218,25 @@ export default function App() {
     (mode: CameraMode) => {
       if (mode === 'follow' && cameraMode !== 'follow') previousCamera.current = cameraMode
       setCameraMode(mode)
+      setView('track')
     },
     [cameraMode],
   )
+
+  // The lap chart has no camera, so a click only selects. Phones have no Escape: a second click clears.
+  const handleClickLine = useCallback(
+    (code: string) => {
+      if (code !== selectedDriver) {
+        setSelectedDriver(code)
+        return
+      }
+      setSelectedDriver(null)
+      if (cameraMode === 'follow') toggleFollow()
+    },
+    [selectedDriver, cameraMode, toggleFollow],
+  )
+
+  const handleSeek = useCallback((time: number) => store.seek(time), [store])
 
   const handleRaceChange = useCallback((id: string) => {
     setRaceId(id)
@@ -366,18 +391,57 @@ export default function App() {
         }}
         className="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-inset lg:grid lg:grid-rows-[minmax(0,1fr)]"
       >
-        <section className="order-1 min-h-[30dvh] flex-1 lg:col-start-2 lg:row-start-1 lg:min-h-0">
-          <MemoViewport
-            race={race}
-            store={store}
-            selectedDriver={selectedDriver}
-            cameraMode={cameraMode}
-            highlight={highlight}
-            status={status}
-            loading={loading}
-            error={error}
-            onClickDriver={handleClickDriver}
-          />
+        <section className="order-1 flex min-h-[30dvh] flex-1 flex-col lg:col-start-2 lg:row-start-1 lg:min-h-0">
+          <div className="flex shrink-0 justify-center border-b px-3 py-2">
+            <div role="group" aria-label="View" className="flex rounded border border-zinc-800">
+              {VIEWS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={view === id}
+                  onClick={() => setView(id)}
+                  className={`h-8 rounded-[3px] px-3 text-[9px] font-medium uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset lg:h-6 ${
+                    view === id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="relative min-h-0 flex-1">
+            <MemoViewport
+              race={race}
+              store={store}
+              selectedDriver={selectedDriver}
+              cameraMode={cameraMode}
+              highlight={highlight}
+              status={status}
+              visible={view === 'track'}
+              onClickDriver={handleClickDriver}
+            />
+            {view === 'chart' && (
+              <MemoLapChart
+                race={race}
+                index={indexAt(snapshot.time, race.time.step, race.time.count)}
+                selectedDriver={selectedDriver}
+                onClickDriver={handleClickLine}
+                onSeek={handleSeek}
+              />
+            )}
+            {(loading || error) && (
+              <div className="absolute inset-0 flex items-center justify-center bg-[#09090b]/75 backdrop-blur-sm">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-5 py-4 text-center">
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+                    {error ? 'Race data' : 'Loading race'}
+                  </div>
+                  <div className="mt-1 max-w-[320px] text-xs text-zinc-300">
+                    {error ?? 'Fetching telemetry frames…'}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
         <aside

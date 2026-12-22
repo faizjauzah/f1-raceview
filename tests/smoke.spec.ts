@@ -409,3 +409,93 @@ test('arrows and events change the selection only; Escape leaves follow', async 
   await orbit.click()
   await expect(orbit).toHaveAttribute('aria-pressed', 'true')
 })
+
+for (const [name, viewport] of [
+  ['desktop', { width: 1440, height: 900 }],
+  ['a phone', { width: 390, height: 844 }],
+  ['the smallest phone', { width: 320, height: 568 }],
+] as const) {
+  test(`shows the lap chart and seeks to a lap on ${name}`, async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 })
+    await selectRace(page, /2024 · Bahrain Grand Prix/)
+    await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+
+    await page.getByRole('button', { name: 'Lap chart' }).click()
+    const chart = page.getByRole('region', { name: 'Lap chart' })
+    await expect(chart).toBeVisible()
+    await expect(page.locator('canvas')).toBeHidden()
+
+    // No lap is complete at the start, so nothing is given away.
+    const drivers = chart.getByRole('button', { name: /after lap/ })
+    await expect(drivers).toHaveCount(0)
+
+    // Lap 10 starts as the leader completes lap 9; five seconds earlier it is still lap 9.
+    await chart.getByRole('button', { name: 'Go to lap 10' }).click()
+    const bar = page.getByTestId('playback-bar')
+    await expect(bar).toContainText('10 / 57')
+    await expect(chart.getByRole('button', { name: 'VER, P1 after lap 9' })).toBeVisible()
+    await expect(chart.getByRole('button', { name: /after lap 10/ })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Step backward 5 seconds' }).click()
+    await expect(bar).toContainText('9 / 57')
+
+    // Clicking a line selects its driver; clicking it again, or Escape, clears it.
+    const status = page.getByTestId('a11y-status')
+    await chart.locator('[data-lap-line="VER"]').dispatchEvent('click')
+    await expect(status).toContainText('Driver VER selected')
+    await expect(chart.getByRole('button', { name: /^VER/ })).toHaveAttribute('aria-pressed', 'true')
+    await chart.locator('[data-lap-line="VER"]').dispatchEvent('click')
+    await expect(status).toContainText('No driver selected')
+    await chart.getByRole('button', { name: /^VER/ }).click()
+    await expect(status).toContainText('Driver VER selected')
+    await page.keyboard.press('Escape')
+    await expect(status).toContainText('No driver selected')
+
+    // At the flag the lines reach the right edge, and no driver code is cut off.
+    await seek(page, 5506)
+    await expect(chart.getByRole('button', { name: 'VER, P1 after lap 57' })).toBeVisible()
+    await expect(drivers).toHaveCount(20)
+    const area = (await chart.boundingBox())!
+    for (const label of await drivers.all()) {
+      const box = (await label.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      viewport.width,
+    )
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `test-results/lap-chart-${viewport.width}.png` })
+
+    await page.getByRole('button', { name: 'Track', exact: true }).click()
+    await expect(page.locator('canvas')).toBeVisible()
+    await expect(chart).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+}
+
+test('clearing the followed driver in the lap chart leaves follow', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2024 · Bahrain Grand Prix/)
+  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+  await seek(page, 1800)
+  const timing = page.getByRole('complementary', { name: 'Live timing' })
+  await timing.getByRole('button', { name: /VER/ }).first().click()
+  await expect(page.getByRole('button', { name: 'Follow selected driver' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+
+  await page.getByRole('button', { name: 'Lap chart' }).click()
+  await page.getByRole('region', { name: 'Lap chart' }).getByRole('button', { name: /^VER/ }).click()
+  await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
+  await expect(page.getByRole('button', { name: 'Free orbit' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})

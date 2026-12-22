@@ -11,6 +11,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - 3D circuit ribbon with real elevation (5× exaggeration), white track edge lines, an elevation curtain down to the ground, start/finish gantry, turn markers, and every car smoothly interpolated between one-second frames.
 - Three-column desktop layout: live timing on the left, 3D track in the centre, events on the right; both sidebars stay visible and each collapses to a narrow rail.
 - Phones use a bottom accordion: the track fills the screen, the timer and event headers dock above the playback bar, and only one panel expands at a time. The playback bar puts the timeline above every button.
+- A **Track | Lap chart** switch above the centre view. The lap chart draws each driver's race position at the end of every lap completed so far, in team colours with a dashed line for a team's second driver. Click a line to select its driver, or a lap number (every fifth lap, or every tenth on a narrow screen) to seek to the leader's start of that lap. Click a selected line again to clear it. A camera button returns to the track.
 - Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
 - Live classification tower with the interval to the car ahead or the gap to the leader, position changes, team colours, tyre compound, pit count, and lap. Intervals under one second are highlighted.
@@ -42,7 +43,7 @@ Race JSON is committed in `public/data/`, so no Python step is needed to run the
 - **Enter** — activate the focused button, tab, or link. Anywhere else (the 3D viewport, page background, or the main region) it toggles the follow view: follow the selected driver (or the leader if none is selected), then press Enter again to return to the previous camera.
 - **Escape** — clear the selected driver and pinned event.
 - **Sidebar collapse** — Tab to the collapse button in a sidebar header and press Enter; Tab to the rail button and press Enter to reopen it.
-- **Tab** — move through the skip link, race selector, camera presets, 3D viewport, timing tower, event feed, and playback controls.
+- **Tab** — move through the skip link, race selector, camera presets, view switch, 3D viewport (or the lap chart's drivers and lap numbers), timing tower, event feed, and playback controls.
 
 The 3D viewport is focusable and labelled, the timing tower and event feed use focus-visible rings, and a polite live region announces the track status, selected driver, and pinned event.
 
@@ -87,9 +88,9 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus track smoothing and bridges. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing and bridges. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
-`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, race switching, responsive layout, and fails on console or page errors.
+`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the lap chart, race switching, responsive layout, and fails on console or page errors.
 
 ## Deploy to GitHub Pages
 
@@ -120,9 +121,10 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 - **Sector labels are approximate.** "Sector N Straight" is derived from thirds of the lap when an overtake is not near a mapped corner.
 - **Collapsing a sidebar resets its local state.** The panel is unmounted, so its search, filters, and scroll position are fresh when reopened.
 - **Car telemetry has gaps.** OpenF1 sends sentinel values for retired cars and occasionally drops samples. The exporter stores nulls, and the follow panel shows "No telemetry" or "Out" rather than inventing data. A 5-second feed outage is held at its last sample.
+- **The lap chart ends at the winner's flag.** Only the winner completes the last lap inside the race window, so every other line stops at the driver's last completed lap before it.
 - **Pre-start retirements.** A DNS or formation-lap retirement has no in-window location samples; the exporter holds the last known position. The car is removed at the green flag and its event reads "OUT at the start", because the data does not separate the two.
 - **Retirements are derived.** The browser finds where each DNF's car stopped for good from the position and car feeds. If no stop is found, the event falls back to the end of the last completed lap. OpenF1 gives no reason for a retirement, so none is shown.
-- **2025 Miami's lap feed starts at lap 26.** OpenF1 omits laps 2–25 and some lap start times. The exporter recovers the race start from the winner's official duration and interpolates the lap counter across the gap; positions and telemetry are unaffected.
+- **2025 Miami's lap feed starts at lap 26.** OpenF1 omits laps 2–25 and some lap start times. The exporter recovers the race start from the winner's official duration and interpolates the lap counter across the gap; positions and telemetry are unaffected. The lap chart's laps 2–25 are therefore estimates, and two drivers can share a position there.
 - **2025 Spain has 19 starters.** Lance Stroll withdrew after qualifying, so that race file has 19 drivers; the validator accepts 19 to 22.
 - **2026 has 22 drivers.** Eleven teams race, so the timing tower, validator, and position ranges cover 19 to 22 cars.
 - **2026 Madring and Kuala Lumpur have no circuit metadata.** FastF1 does not publish corners for them yet, so those replays have no corner markers and overtake locations fall back to sector straights.

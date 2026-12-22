@@ -26,8 +26,8 @@ type RaceViewportProps = {
   cameraMode: CameraMode
   highlight: HighlightEvent | null
   status: number
-  loading: boolean
-  error: string | null
+  /** False while another view covers the track: keeps the scene, but stops drawing it. */
+  visible: boolean
   onClickDriver: (code: string) => void
 }
 
@@ -38,8 +38,7 @@ export function RaceViewport({
   cameraMode,
   highlight,
   status,
-  loading,
-  error,
+  visible,
   onClickDriver,
 }: RaceViewportProps) {
   const transform = useMemo(() => makeTransform(race.track), [race.track])
@@ -47,6 +46,7 @@ export function RaceViewport({
 
   return (
     <div
+      hidden={!visible}
       role="region"
       aria-label="3D race track. Space plays or pauses. Arrow up and down change the selected driver. Arrow left and right change the selected event. Enter toggles the follow view."
       aria-keyshortcuts="Space ArrowUp ArrowDown ArrowLeft ArrowRight Enter"
@@ -57,6 +57,7 @@ export function RaceViewport({
     >
       <Canvas
         aria-hidden="true"
+        frameloop={visible ? 'always' : 'never'}
         camera={{ position: [0, 72, 108], fov: 42, near: 0.1, far: 700 }}
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
@@ -139,19 +140,6 @@ export function RaceViewport({
           {race.track.corners.length} turns · {race.drivers.length} drivers
         </div>
       </div>
-
-      {(loading || error) && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#09090b]/75 backdrop-blur-sm">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-5 py-4 text-center">
-            <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-              {error ? 'Race data' : 'Loading race'}
-            </div>
-            <div className="mt-1 max-w-[320px] text-xs text-zinc-300">
-              {error ?? 'Fetching telemetry frames…'}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
