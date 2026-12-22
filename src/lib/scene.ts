@@ -121,3 +121,19 @@ export function findCrossover(points: ScenePoint[]): { upper: number; lower: num
   }
   return null
 }
+
+/** A unit direction over the ground, as feed x and y (scene x and z). */
+export type Heading = [x: number, y: number]
+
+/** The direction between two feed positions one second apart, or the last one when the car has not moved. */
+export function chaseHeading(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  last: Heading,
+): Heading {
+  const x = to.x - from.x
+  const y = to.y - from.y
+  const moved = Math.hypot(x, y)
+  // Less than 1 m is a frozen position or a car standing still.
+  return moved < 10 ? last : [x / moved, y / moved]
+}

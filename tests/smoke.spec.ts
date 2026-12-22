@@ -180,7 +180,13 @@ test('seeks to 15 seconds before an overtake', async ({ page }) => {
   const rivalLabel = page.locator(`[data-driver-marker="${rival}"]`)
   await expect(rivalLabel).toHaveCSS('opacity', '1')
   await expect(rivalLabel).toHaveCSS('translate', '58px')
-  await expect(page.locator(`[data-driver-marker="${driver}"]`)).toHaveCSS('translate', '-58px')
+  const driverLabel = page.locator(`[data-driver-marker="${driver}"]`)
+  await expect(driverLabel).toHaveCSS('translate', '-58px')
+  // Let the chase camera settle behind the car, then keep a picture of the battle.
+  await page.waitForTimeout(2000)
+  await expect(driverLabel).toBeInViewport()
+  await expect(rivalLabel).toBeInViewport()
+  await page.screenshot({ path: 'test-results/chase-battle.png' })
 })
 
 test('shows retirements where the car stopped', async ({ page }) => {

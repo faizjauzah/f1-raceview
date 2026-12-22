@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { findCrossover, makeTransform, smoothHeights } from '../../src/lib/scene.ts'
+import { chaseHeading, findCrossover, makeTransform, smoothHeights } from '../../src/lib/scene.ts'
 import type { RaceData, TrackPoint } from '../../src/types.ts'
 
 const load = (id: string): RaceData['track'] =>
@@ -45,4 +45,12 @@ test('only Suzuka gets a bridge', () => {
       return findCrossover(track.points.map(point).map(([x, y, z]) => ({ x, y, z })))
     })
   assert.deepEqual(bridges, ['suzuka-2025', 'suzuka-2026'])
+})
+
+test('the chase camera heads where the car goes and holds that through a frozen position', () => {
+  const moving = chaseHeading({ x: 100, y: 200 }, { x: 400, y: 600 }, [0, -1])
+  assert.deepEqual(moving, [0.6, 0.8])
+  assert.deepEqual(chaseHeading({ x: 400, y: 600 }, { x: 400, y: 600 }, moving), moving)
+  // Half a metre in a second is a car standing still, not a direction.
+  assert.deepEqual(chaseHeading({ x: 400, y: 600 }, { x: 395, y: 600 }, moving), moving)
 })
