@@ -6,7 +6,7 @@ import { LapChart } from '@/components/LapChart'
 import { PlaybackBar } from '@/components/PlaybackBar'
 import { RaceViewport } from '@/components/RaceViewport'
 import { TimingTower } from '@/components/TimingTower'
-import { indexAt, loadRace, loadRaces, raceEvents, STATUSES, statusAt } from '@/lib/data'
+import { indexAt, loadRace, loadRaces, raceEvents, shareUrl, STATUSES, statusAt } from '@/lib/data'
 import { usePlayback, usePlaybackSnapshot } from '@/lib/playback'
 import type { FeedItem, HighlightEvent, RaceData, RaceMeta } from '@/types'
 import type { RefObject } from 'react'
@@ -162,7 +162,9 @@ export default function App() {
             ? item
             : newest,
         )
-        setRaceId((current) => current || latest.id)
+        const linkedId = new URLSearchParams(window.location.search).get('race')
+        const first = items.find((item) => item.id === linkedId) ?? latest
+        setRaceId((current) => current || first.id)
       })
       .catch((reason: unknown) => {
         if (!alive) return
@@ -185,7 +187,13 @@ export default function App() {
         if (!alive) return
         setRace(data)
         store.reset(data.time.duration)
-        setSelectedDriver(null)
+        // A link's time and driver only mean something in the race it names.
+        const link = new URLSearchParams(window.location.search)
+        const linkApplies = (link.get('race') ?? data.meta.id) === data.meta.id
+        const time = Number(link.get('t'))
+        if (linkApplies && time > 0 && time <= data.time.duration) store.seek(time)
+        const code = linkApplies ? link.get('driver') : null
+        setSelectedDriver(data.drivers.some((driver) => driver.code === code) ? code : null)
         setHighlight(null)
         setLoading(false)
         document.title = `${data.meta.name} · RaceView`
@@ -199,6 +207,16 @@ export default function App() {
       alive = false
     }
   }, [raceId, races, store])
+
+  useEffect(() => {
+    if (!race) return
+    // Safari throws after 100 replaceState calls in a few seconds, which a held arrow key can reach.
+    const timer = setTimeout(
+      () => window.history.replaceState(null, '', shareUrl(race.meta.id, selectedDriver)),
+      200,
+    )
+    return () => clearTimeout(timer)
+  }, [race, selectedDriver])
 
   // Clicking a driver follows them; clicking the selected driver again leaves follow.
   const handleClickDriver = useCallback(
@@ -497,7 +515,12 @@ export default function App() {
         </aside>
       </main>
 
-      <PlaybackBar race={race} store={store} snapshot={snapshot} />
+      <PlaybackBar
+        race={race}
+        store={store}
+        snapshot={snapshot}
+        selectedDriver={selectedDriver}
+      />
     </div>
   )
 }
