@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { findCrossover, makeTransform, smoothHeights } from '../../src/lib/scene.ts'
+import { chaseHeading, findCrossover, makeTransform, smoothHeights } from '../../src/lib/scene.ts'
+import type { Heading } from '../../src/lib/scene.ts'
 import type { RaceData, TrackPoint } from '../../src/types.ts'
 
 const load = (id: string): RaceData['track'] =>
@@ -45,4 +46,30 @@ test('only Suzuka gets a bridge', () => {
       return findCrossover(track.points.map(point).map(([x, y, z]) => ({ x, y, z })))
     })
   assert.deepEqual(bridges, ['suzuka-2025', 'suzuka-2026'])
+})
+
+test('the chase camera heads where the car goes and holds that through a frozen position', () => {
+  const track: Heading = [0, 1]
+  const moving = chaseHeading({ x: 100, y: 200 }, { x: 400, y: 600 }, track, [0, -1])
+  assert.deepEqual(moving, [0.6, 0.8])
+  assert.deepEqual(chaseHeading({ x: 400, y: 600 }, { x: 400, y: 600 }, track, moving), moving)
+  // Half a metre in a second is a car standing still, not a direction.
+  assert.deepEqual(chaseHeading({ x: 400, y: 600 }, { x: 395, y: 600 }, track, moving), moving)
+})
+
+test('the chase camera does not turn round when the feed steps a car backwards', () => {
+  const { track, drivers } = JSON.parse(readFileSync('public/data/bahrain-2024.json', 'utf8')) as RaceData
+  const { direction } = makeTransform(track)
+  const gasly = drivers.find((driver) => driver.code === 'GAS')!
+  const at = (second: number) => ({ x: gasly.x[second], y: gasly.y[second] })
+  const heading = (second: number, last: Heading) =>
+    chaseHeading(
+      at(second),
+      at(second + 1),
+      direction([gasly.x[second], gasly.y[second], gasly.z[second]]),
+      last,
+    )
+  const before = heading(3089, [0, -1])
+  assert.ok(at(3091).y < at(3090).y && at(3090).y > at(3089).y)
+  assert.deepEqual(heading(3090, before), before)
 })

@@ -13,8 +13,8 @@ import {
   STEWARD_LABELS,
 } from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
-import type { SceneTransform } from '@/lib/scene'
-import { ELEVATION, findCrossover, GROUND_Y, makeTransform } from '@/lib/scene'
+import type { Heading, SceneTransform } from '@/lib/scene'
+import { chaseHeading, ELEVATION, findCrossover, GROUND_Y, makeTransform } from '@/lib/scene'
 import type { DriverData, HighlightEvent, RaceData } from '@/types'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
@@ -624,6 +624,15 @@ function DriverMarker({
   )
 }
 
+/** The chase camera, in scene units: far enough back and up to see a car ahead over the followed one. */
+const CHASE_DISTANCE = 7
+const CHASE_HEIGHT = 3.5
+const CHASE_LOOK_AHEAD = 2.5
+/** How fast the camera swings to its place behind the car, per second of real time. */
+const CHASE_DAMPING = 4
+/** A larger step in playback time between two rendered frames is a seek, even at 20×. */
+const SEEK_SECONDS = 5
+
 type OrbitLike = {
   target: THREE.Vector3
   update: () => void
@@ -644,6 +653,12 @@ function CameraRig({
 }) {
   const camera = useThree((state) => state.camera)
   const controls = useThree((state) => state.controls) as OrbitLike | null
+  const chase = useRef<{
+    driver: DriverData
+    time: number
+    car: THREE.Vector3
+    heading: Heading
+  } | null>(null)
 
   useEffect(() => {
     if (!controls) return
@@ -658,8 +673,12 @@ function CameraRig({
     }
   }, [cameraMode, camera, controls])
 
-  useFrame(() => {
-    if (cameraMode !== 'follow') return
+  useFrame((_, delta) => {
+    if (cameraMode !== 'follow') {
+      chase.current = null
+      return
+    }
+    if (!controls) return
     const index = Math.max(
       0,
       Math.min(race.time.count - 1, Math.floor(store.time / race.time.step)),
@@ -670,25 +689,39 @@ function CameraRig({
     if (!driver) return
     const time = store.time
     const sample = sampleDriver(driver, time, race.time.step)
-    const ahead = sampleDriver(driver, time + 0.35, race.time.step)
-    const [x, y, z] = transform.point([sample.x, sample.y, sample.z])
-    const [ax, , az] = transform.point([ahead.x, ahead.y, ahead.z])
-    const forward = new THREE.Vector3(ax - x, 0, az - z)
-    if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1)
-    forward.normalize()
-    const side = new THREE.Vector3(-forward.z, 0, forward.x)
-    // High and off to one side, so a car close ahead is not hidden behind the followed car.
-    const desired = new THREE.Vector3(x, y + 11, z)
-      .addScaledVector(forward, -12)
-      .addScaledVector(side, 4)
-    camera.position.lerp(desired, 0.1)
-    const target = new THREE.Vector3(x, y + 0.7, z).addScaledVector(forward, 4)
-    if (controls) {
-      controls.target.lerp(target, 0.18)
-      controls.update()
-    } else {
-      camera.lookAt(target)
+    const car = new THREE.Vector3(...transform.point([sample.x, sample.y, sample.z]))
+    // A seek, another driver or another race makes the last heading belong to another place.
+    const previous = chase.current?.driver === driver ? chase.current : null
+    const sought = previous !== null && Math.abs(time - previous.time) > SEEK_SECONDS
+    const track = transform.direction([sample.x, sample.y, sample.z])
+    const heading = chaseHeading(
+      sample,
+      sampleDriver(driver, time + 1, race.time.step),
+      track,
+      previous && !sought ? previous.heading : track,
+    )
+    if (previous) {
+      // Travel with the car, so the smoothing below only swings the camera and never trails behind.
+      const travelled = car.clone().sub(previous.car)
+      camera.position.add(travelled)
+      controls.target.add(travelled)
     }
+    chase.current = { driver, time, car, heading }
+
+    // Both ends follow the track surface, so a steep hill never hides the car.
+    const onTrack = (distance: number) => {
+      const feed = distance / transform.scale
+      return new THREE.Vector3(
+        ...transform.point([sample.x + heading[0] * feed, sample.y + heading[1] * feed, sample.z]),
+      )
+    }
+    const desired = onTrack(-CHASE_DISTANCE)
+    desired.y = Math.max(car.y, desired.y) + CHASE_HEIGHT
+    const swing = 1 - Math.exp(-CHASE_DAMPING * delta)
+    camera.position.lerp(desired, swing)
+    controls.target.lerp(onTrack(CHASE_LOOK_AHEAD), swing)
+    // Not controls.update(): its distance and angle limits are for the orbit view.
+    camera.lookAt(controls.target)
   })
 
   return null

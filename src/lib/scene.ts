@@ -5,7 +5,12 @@ export type SceneTransform = {
   halfWidth: number
   /** Maps a feed position to the scene, with its height taken from the smoothed track surface. */
   point: (point: TrackPoint) => [number, number, number]
+  /** The direction the race runs on the track nearest to a feed position. */
+  direction: (point: TrackPoint) => Heading
 }
+
+/** A unit direction over the ground, as feed x and y (scene x and z). */
+export type Heading = [x: number, y: number]
 
 export const ELEVATION = 5
 /** Height of the ground grid. */
@@ -63,9 +68,10 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
   const heights = smoothHeights(track.points)
   const minZ = Math.min(...heights)
 
-  const surfaceHeight = ([x, y, z]: TrackPoint) => {
+  const surface = ([x, y, z]: TrackPoint) => {
     let nearest = Infinity
     let height = heights[0]
+    let along: Heading = [0, -1]
     for (let index = 0; index < track.points.length; index += 1) {
       const next = (index + 1) % track.points.length
       const [ax, ay, az] = track.points[index]
@@ -85,9 +91,11 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
       if (distance < nearest) {
         nearest = distance
         height = heights[index] + (heights[next] - heights[index]) * t
+        const length = Math.hypot(dx, dy)
+        if (length > 0) along = [dx / length, dy / length]
       }
     }
-    return height
+    return { height, along }
   }
 
   return {
@@ -95,9 +103,10 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
     halfWidth: Math.max(0.9, 110 * scale),
     point: (point) => [
       (point[0] - centerX) * scale,
-      GROUND_Y + LIFT + (surfaceHeight(point) - minZ) * scale * ELEVATION,
+      GROUND_Y + LIFT + (surface(point).height - minZ) * scale * ELEVATION,
       (point[1] - centerY) * scale,
     ],
+    direction: (point) => surface(point).along,
   }
 }
 
@@ -120,4 +129,22 @@ export function findCrossover(points: ScenePoint[]): { upper: number; lower: num
     }
   }
   return null
+}
+
+/**
+ * The direction from one feed position of a car to a later one. Keeps the last direction when the
+ * car has not moved, or when the feed steps it backwards against the direction of the track.
+ */
+export function chaseHeading(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  track: Heading,
+  last: Heading,
+): Heading {
+  const x = to.x - from.x
+  const y = to.y - from.y
+  const moved = Math.hypot(x, y)
+  // Less than 1 m is a frozen position or a car standing still.
+  if (moved < 10 || x * track[0] + y * track[1] < 0) return last
+  return [x / moved, y / moved]
 }
