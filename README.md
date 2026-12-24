@@ -12,7 +12,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Three-column desktop layout: live timing on the left, 3D track in the centre, events on the right; both sidebars stay visible and each collapses to a narrow rail.
 - Phones use a bottom accordion: the track fills the screen, the timer and event headers dock above the playback bar, and only one panel expands at a time. The playback bar puts the timeline above every button.
 - A **Track | Lap chart** switch above the centre view. The lap chart draws each driver's race position at the end of every lap completed so far, in team colours with a dashed line for a team's second driver. Click a line to select its driver, or a lap number (every fifth lap, or every tenth on a narrow screen) to seek to the leader's start of that lap. Click a selected line again to clear it. A camera button returns to the track.
-- Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom.
+- Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom. A short splash over the track says so on each page load.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
 - Live classification tower with the interval to the car ahead or the gap to the leader, position changes, team colours, tyre compound, pit count, and lap. Intervals under one second are highlighted.
 - Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
