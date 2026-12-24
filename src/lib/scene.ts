@@ -9,7 +9,7 @@ export type SceneTransform = {
   direction: (point: TrackPoint) => Heading
 }
 
-/** A unit direction over the ground, as feed x and y (scene x and z). */
+/** A unit direction over the ground, as feed x and y (scene x and -z). */
 export type Heading = [x: number, y: number]
 
 export const ELEVATION = 5
@@ -104,7 +104,8 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
     point: (point) => [
       (point[0] - centerX) * scale,
       GROUND_Y + LIFT + (surface(point).height - minZ) * scale * ELEVATION,
-      (point[1] - centerY) * scale,
+      // Feed y points north, and north is -z: +z would draw the circuit mirrored.
+      (centerY - point[1]) * scale,
     ],
     direction: (point) => surface(point).along,
   }
@@ -113,7 +114,7 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
 /** Vertical field of view of the camera, in degrees. */
 export const CAMERA_FOV = 42
 /** Canvas aspect from which the widest circuit fits; a narrower canvas needs more distance. */
-const ORBIT_ASPECT = 1.45
+const ORBIT_ASPECT = 1.56
 
 /** Where the orbit view starts: about 15° above the ground, so the horizon shows. */
 export function orbitPosition(aspect = ORBIT_ASPECT): [number, number, number] {
