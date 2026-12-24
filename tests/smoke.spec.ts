@@ -478,7 +478,7 @@ for (const [name, viewport] of [
     await page.waitForTimeout(300)
     await page.screenshot({ path: `test-results/lap-chart-${viewport.width}.png` })
 
-    await page.getByRole('button', { name: 'Track', exact: true }).click()
+    await page.getByRole('button', { name: 'Simple' }).click()
     await expect(page.locator('canvas')).toBeVisible()
     await expect(chart).toHaveCount(0)
     expect(errors).toEqual([])
@@ -525,4 +525,87 @@ test('dragging or scrolling the track dismisses the splash', async ({ page }) =>
     await expect(splash).toHaveCount(0)
     await page.mouse.up()
   }
+})
+
+test.describe('scenery', () => {
+  // As on a first visit, where nothing is saved yet.
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('the track style can be switched, is remembered, and is only offered with scenery', async ({ page }) => {
+    let downloads = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/scenery/monza.json')) downloads += 1
+    })
+    await page.goto('/?race=monza-2025')
+    const scenic = page.getByRole('button', { name: 'Scenic' })
+    const simple = page.getByRole('button', { name: 'Simple' })
+    const credit = page.getByRole('link', { name: '© OpenStreetMap contributors' })
+    await expect(scenic).toHaveAttribute('aria-pressed', 'true')
+    await expect(credit).toBeVisible()
+
+    await simple.click()
+    await expect(simple).toHaveAttribute('aria-pressed', 'true')
+    await expect(credit).toBeHidden()
+    // The scenery is kept while hidden: loading it again made the switch back stutter.
+    await scenic.click()
+    await expect(credit).toBeVisible()
+    expect(downloads).toBe(1)
+    await simple.click()
+    await expect(credit).toBeHidden()
+    await page.reload()
+    await expect(simple).toHaveAttribute('aria-pressed', 'true')
+    await scenic.click()
+    await expect(credit).toBeVisible()
+
+    // Without its scenery file, a circuit falls back to the bare track.
+    await page.route('**/scenery/monza.json', (route) => route.fulfill({ status: 404 }))
+    await page.reload()
+    await expect(scenic).toBeDisabled()
+    await expect(simple).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('the loading screen stays until the scenery is there', async ({ page }) => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/scenery/suzuka.json', async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto('/?race=monza-2025')
+    const loading = page.getByTestId('loading')
+    const credit = page.getByRole('link', { name: '© OpenStreetMap contributors' })
+    await expect(credit).toBeVisible()
+    await expect(loading).toHaveCount(0)
+
+    const race = page.waitForResponse('**/data/suzuka-2025.json')
+    await selectRace(page, /2025 · Japanese Grand Prix/)
+    await (await race).finished()
+    await expect(loading).toContainText('Japanese Grand Prix')
+    await page.waitForTimeout(500)
+    await expect(loading).toBeVisible()
+    await expect(page.getByText('Suzuka')).toHaveCount(0)
+
+    release()
+    await expect(page.getByText('Suzuka')).toBeVisible()
+    await expect(credit).toBeVisible()
+    await expect(loading).toHaveCount(0)
+  })
+
+  test('a pit stop plays in the scenic style without errors', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    await page.goto('/?race=monza-2025&driver=LAW&t=785')
+    await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible()
+    await page.getByRole('button', { name: 'Follow selected driver' }).click()
+    await expect(page.getByTestId('car-telemetry')).toBeVisible()
+    await page.getByRole('button', { name: 'Play replay' }).click()
+    await expect(page.getByTestId('car-speed')).toHaveText('0')
+    await page.screenshot({ path: 'test-results/scenic-pit-stop.png' })
+    await page.getByRole('button', { name: 'Top-down map' }).click()
+    await expect(page.getByTestId('car-telemetry')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
 })

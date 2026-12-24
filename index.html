@@ -9,6 +9,9 @@
       name="description"
       content="RaceView — a static Formula 1 race replay and telemetry visualiser built from OpenF1 data."
     />
+    <!-- Always needed, so ask for them before the script has loaded. -->
+    <link rel="preload" as="fetch" crossorigin href="/data/races.json" />
+    <link rel="preload" as="fetch" crossorigin href="/scenery/index.json" />
     <title>RaceView · Formula 1 race replay</title>
   </head>
   <body>

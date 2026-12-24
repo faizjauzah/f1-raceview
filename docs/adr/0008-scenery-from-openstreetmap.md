@@ -1,0 +1,5 @@
+# Scenery comes from OpenStreetMap, exported by hand
+
+The grandstands, buildings, trees and gravel traps around each circuit come from OpenStreetMap rather than from satellite tiles, a paid 3D map or hand-made models: it is free, needs no key, and its ODbL licence only asks for the "© OpenStreetMap contributors" credit that the track view shows. `scripts/export_scenery.py` lays the recorded track on the mapped roads and writes one small file per circuit, so the site stays static ([ADR 0001](0001-static-prebaked-data.md)) and the map server is never called at runtime. It is run by hand when a circuit joins the calendar, not by the daily refresh, because circuits rarely change and the shared server is often busy.
+
+Mapped things are never invented, so a poorly mapped circuit looks bare. What the map does not cover is estimated: barriers, kerbs, paved runoff, the shape of the land, and the height of a building without one. The pit lane comes from where the cars drive. Because the track is drawn wider than it is, everything beside it is moved outwards, and buildings fade where they would hide the track. A circuit without scenery keeps the bare track.

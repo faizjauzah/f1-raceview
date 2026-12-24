@@ -90,7 +90,7 @@ _Avoid_: crash, breakdown
 
 **Elevation exaggeration**: The vertical scale applied to the track's real elevation. It makes gradients visible at the scale of a whole circuit.
 
-**Track edge line**: The white line along each side of the track, marking its limits. It is not a kerb; the circuit metadata has no kerb locations.
+**Track edge line**: The white line along each side of the track, marking its limits. It is not a kerb, which lies outside it.
 _Avoid_: border, outline
 
 **Side-by-side section**: Two parts of the lap that run next to each other, closer together than the track is drawn wide. Each part is trimmed on its inner side so both stay visible. A bridge, where the track passes over itself, is not one.
@@ -98,6 +98,34 @@ _Avoid_: joined track, merged straight
 
 **Elevation curtain**: The translucent wall that falls from the track's edges to the ground. Its height shows how high the track is at that point.
 _Avoid_: shadow, waterfall
+
+**Track style**: How the track view is drawn. **Scenic** shows solid ground and the scenery; **Simple** shows the bare track with the elevation curtain. A circuit without scenery has only Simple.
+_Avoid_: real track, 3D mode
+
+**Scenery**: Everything drawn around the track: grandstands, buildings, trees, gravel traps, runoff, kerbs, barriers, the pit lane, and the garages. It belongs to the circuit, not to a race, and never affects the replay.
+_Avoid_: environment, props, decoration
+
+**Grandstand**: A spectator stand at a place where the map data has one. A circuit with few mapped grandstands shows few; none are invented.
+_Avoid_: stand (alone), tribune
+
+**Building**: A real building near the circuit, at its place and with its outline from the map data. Its height is the mapped one, or an estimate when the map has none. It fades where it would hide the track.
+_Avoid_: house, tower, skyscraper
+
+**Skyline**: The high buildings further from the track than the other scenery reaches, such as downtown Singapore.
+
+**Gravel trap**: A gravel area beside a corner, at a place where the map data has one. Like a grandstand, it is never invented.
+_Avoid_: sand, bunker
+
+**Runoff**: The paved area outside a corner without a gravel trap. Its place is estimated from the shape of the corner, and street circuits have none.
+
+**Kerb**: The red and white strip inside a corner and outside its exit. Its place is estimated from the shape of the corner, because the map data has no kerbs.
+_Avoid_: curb, rumble strip
+
+**Garages**: The row of buildings along the pit lane, beside the part where cars make their pit stops.
+_Avoid_: pit boxes (the places on the pit lane where the cars stop)
+
+**Barrier**: The wall drawn on both sides of the track, behind any gravel trap or runoff. Its position is approximate, because the map data does not cover real barriers reliably.
+_Avoid_: guard rail, fence
 
 **Driver marker**: The clickable dot and code label that represent a driver on the 3D track. Clicking one makes that driver the followed driver.
 _Avoid_: dot, car dot
