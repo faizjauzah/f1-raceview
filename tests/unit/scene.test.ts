@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chaseHeading, findCrossover, makeTransform, smoothHeights } from '../../src/lib/scene.ts'
+import { PerspectiveCamera, Vector3 } from 'three'
+import {
+  chaseHeading,
+  findCrossover,
+  makeTransform,
+  orbitPosition,
+  smoothHeights,
+} from '../../src/lib/scene.ts'
 import type { Heading } from '../../src/lib/scene.ts'
 import type { RaceData, TrackPoint } from '../../src/types.ts'
 
@@ -72,4 +79,28 @@ test('the chase camera does not turn round when the feed steps a car backwards',
   const before = heading(3089, [0, -1])
   assert.ok(at(3091).y < at(3090).y && at(3090).y > at(3089).y)
   assert.deepEqual(heading(3090, before), before)
+})
+
+test('the orbit view starts with the horizon in the top quarter and every circuit in frame', () => {
+  const circuits = readdirSync('public/data')
+    .filter((file) => file !== 'races.json')
+    .map((file) => {
+      const track = load(file.replace('.json', ''))
+      return { file, points: track.points.map(makeTransform(track).point) }
+    })
+  // Canvas shapes: a tall phone, a phone, a 1440 px and a 1920 px desktop with panels, an ultrawide.
+  for (const aspect of [0.66, 0.774, 1.029, 1.344, 2.2]) {
+    const camera = new PerspectiveCamera(42, aspect, 0.1, 700)
+    camera.position.set(...orbitPosition(aspect))
+    camera.lookAt(0, 2, 0)
+    camera.updateMatrixWorld()
+    const horizon = camera.position.clone().add(new Vector3(0, 0, -1e6)).project(camera).y
+    assert.ok(horizon > 0.5 && horizon < 1, `horizon at ${horizon} for aspect ${aspect}`)
+    for (const { file, points } of circuits) {
+      for (const point of points) {
+        const { x, y } = new Vector3(...point).project(camera)
+        assert.ok(Math.abs(x) < 0.97 && Math.abs(y) < 0.97, `${file} cut off at aspect ${aspect}`)
+      }
+    }
+  }
 })

@@ -14,7 +14,14 @@ import {
 } from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
 import type { Heading, SceneTransform } from '@/lib/scene'
-import { chaseHeading, ELEVATION, findCrossover, GROUND_Y, makeTransform } from '@/lib/scene'
+import {
+  chaseHeading,
+  ELEVATION,
+  findCrossover,
+  GROUND_Y,
+  makeTransform,
+  orbitPosition,
+} from '@/lib/scene'
 import type { DriverData, HighlightEvent, RaceData } from '@/types'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
@@ -58,7 +65,7 @@ export function RaceViewport({
       <Canvas
         aria-hidden="true"
         frameloop={visible ? 'always' : 'never'}
-        camera={{ position: [0, 72, 108], fov: 42, near: 0.1, far: 700 }}
+        camera={{ position: orbitPosition(1.45), fov: 42, near: 0.1, far: 700 }}
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
@@ -667,7 +674,7 @@ function CameraRig({
       controls.target.set(0, 1.5, 0)
       controls.update()
     } else if (cameraMode === 'orbit') {
-      camera.position.set(0, 72, 108)
+      camera.position.set(...orbitPosition((camera as THREE.PerspectiveCamera).aspect))
       controls.target.set(0, 2, 0)
       controls.update()
     }

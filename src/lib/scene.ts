@@ -110,6 +110,13 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
   }
 }
 
+/** Where the orbit view starts: about 15° above the ground, so the horizon shows. */
+export function orbitPosition(aspect: number): [number, number, number] {
+  // The widest circuit fits from an aspect of 1.45; a narrower canvas needs more distance.
+  const back = Math.max(1, 1.45 / aspect)
+  return [0, 34 * back, 125 * back]
+}
+
 type ScenePoint = { x: number; y: number; z: number }
 
 /** Finds where the track passes over itself, as point indices on the upper and lower road. */
