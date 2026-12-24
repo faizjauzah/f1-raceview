@@ -93,6 +93,9 @@ _Avoid_: crash, breakdown
 **Track edge line**: The white line along each side of the track, marking its limits. It is not a kerb; the circuit metadata has no kerb locations.
 _Avoid_: border, outline
 
+**Side-by-side section**: Two parts of the lap that run next to each other, closer together than the track is drawn wide. Each part is trimmed on its inner side so both stay visible. A bridge, where the track passes over itself, is not one.
+_Avoid_: joined track, merged straight
+
 **Elevation curtain**: The translucent wall that falls from the track's edges to the ground. Its height shows how high the track is at that point.
 _Avoid_: shadow, waterfall
 
