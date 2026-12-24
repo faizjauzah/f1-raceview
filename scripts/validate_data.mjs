@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -161,6 +161,46 @@ for (const meta of races) {
   )
 }
 
+// Scenery files are named after the circuit, as the viewer looks them up.
+const sceneryDir = join(root, 'public', 'scenery')
+const circuits = new Set(races.map((race) => race.circuitName.toLowerCase().replaceAll(' ', '-')))
+const listed = JSON.parse(readFileSync(join(sceneryDir, 'index.json'), 'utf8'))
+const files = readdirSync(sceneryDir)
+  .filter((file) => file.endsWith('.json') && file !== 'index.json')
+  .map((file) => file.slice(0, -5))
+check(
+  JSON.stringify([...listed].sort()) === JSON.stringify(files.sort()),
+  'scenery/index.json does not list exactly the files next to it',
+)
+const isPlace = (place, size) => place?.length === size && place.every(Number.isFinite)
+for (const id of files) {
+  const file = join(sceneryDir, `${id}.json`)
+  const { street, pit, gravel, stands, buildings, trees } = JSON.parse(readFileSync(file, 'utf8'))
+  const prefix = `scenery/${id}.json:`
+  const outlines = (list, size) =>
+    Array.isArray(list) &&
+    list.every((ring) => ring?.length >= 3 && ring.every((place) => isPlace(place, size)))
+  check(statSync(file).size < 250_000, `${prefix} larger than 250 kB`)
+  check(circuits.has(id), `${prefix} no race at this circuit`)
+  check(typeof street === 'boolean', `${prefix} missing street flag`)
+  check(outlines(gravel, 2), `${prefix} invalid gravel trap`)
+  check(outlines(stands, 3), `${prefix} invalid grandstand`)
+  check(outlines(buildings?.map(({ outline }) => outline), 2), `${prefix} invalid building`)
+  check(buildings?.every(({ height }) => height > 0 && height < 1000), `${prefix} invalid building height`)
+  check(Array.isArray(trees) && trees.every((tree) => isPlace(tree, 2)), `${prefix} invalid tree`)
+  check(
+    pit === null ||
+      (pit?.lane?.every((place) => isPlace(place, 3)) &&
+        pit.boxes?.length === 2 &&
+        0 <= pit.boxes[0] &&
+        pit.boxes[0] < pit.boxes[1] &&
+        pit.boxes[1] < pit.lane.length),
+    `${prefix} invalid pit lane`,
+  )
+}
+const bare = [...circuits].filter((id) => !files.includes(id))
+if (bare.length > 0) console.warn(`\nNo scenery yet for: ${bare.join(', ')}`)
+
 if (dataWarnings.length > 0) {
   console.warn(`\n${dataWarnings.length} race(s) with a data warning:`)
   dataWarnings.forEach((warning) => console.warn(` - ${warning}`))
@@ -170,4 +210,4 @@ if (failures.length > 0) {
   failures.forEach((failure) => console.error(` - ${failure}`))
   process.exit(1)
 }
-console.log(`\nAll ${races.length} races valid.`)
+console.log(`\nAll ${races.length} races and ${files.length} scenery files valid.`)

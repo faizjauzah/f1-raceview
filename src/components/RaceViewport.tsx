@@ -5,10 +5,12 @@ import { Rotate3d } from 'lucide-react'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
 import { DataWarning } from '@/components/DataWarning'
+import { Scenery } from '@/components/Scenery'
 import {
   formatLapTime,
   formatPenalty,
   formatSeconds,
+  isPitting,
   sampleDriver,
   STATUSES,
   STEWARD_LABELS,
@@ -26,7 +28,9 @@ import {
   orbitPosition,
   trackReach,
 } from '@/lib/scene'
-import type { DriverData, HighlightEvent, RaceData } from '@/types'
+import { layScenery, pitShift } from '@/lib/scenery'
+import type { PitLane } from '@/lib/scenery'
+import type { DriverData, HighlightEvent, RaceData, SceneryData, TrackStyle } from '@/types'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
 
@@ -39,7 +43,12 @@ type RaceViewportProps = {
   status: number
   /** False while another view covers the track: keeps the scene, but stops drawing it. */
   visible: boolean
+  /** What stands around the track, or null when the circuit has none. */
+  scenery: SceneryData | null
+  trackStyle: TrackStyle
   onClickDriver: (code: string) => void
+  /** Called with the race's id once its track is on the screen. */
+  onDrawn: (raceId: string) => void
 }
 
 export function RaceViewport({
@@ -50,9 +59,26 @@ export function RaceViewport({
   highlight,
   status,
   visible,
+  scenery,
+  trackStyle,
   onClickDriver,
+  onDrawn,
 }: RaceViewportProps) {
   const transform = useMemo(() => makeTransform(race.track), [race.track])
+  const samples = useMemo(() => sampleTrack(race.track, transform), [race.track, transform])
+  const layout = useMemo(
+    () =>
+      scenery &&
+      layScenery(
+        scenery,
+        samples.map(({ point }) => point),
+        transform,
+      ),
+    [scenery, samples, transform],
+  )
+  // The Simple style hides the scenery but keeps it: building it again makes the view stutter.
+  const scenic = trackStyle === 'scenic' && layout !== null
+  const lane = (scenic && layout.lane) || null
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const [splash, setSplash] = useState(true)
 
@@ -86,9 +112,9 @@ export function RaceViewport({
         <directionalLight position={[60, 120, 40]} intensity={1.1} />
         <pointLight position={[0, 70, 0]} intensity={0.5} color="#e4e4e7" />
 
-
-        <Track track={race.track} transform={transform} />
-        <StartFinish track={race.track} transform={transform} />
+        <Track samples={samples} transform={transform} curtain={!scenic} outline={scenic && cameraMode !== 'follow'} />
+        {layout && <Scenery layout={layout} visible={scenic} follow={cameraMode === 'follow'} />}
+        <StartFinish track={race.track} transform={transform} narrow={lane !== null} />
         <CornerLabels track={race.track} transform={transform} />
         <DriverMarkers
           race={race}
@@ -98,14 +124,17 @@ export function RaceViewport({
           onClickDriver={onClickDriver}
           highlight={highlight}
           follow={cameraMode === 'follow'}
+          onTop={scenic}
+          lane={lane}
         />
-        {highlight && <EventBeacon highlight={highlight} transform={transform} />}
+        {highlight && <EventBeacon highlight={highlight} transform={transform} lane={lane} />}
         <CameraRig
           race={race}
           store={store}
           transform={transform}
           cameraMode={cameraMode}
           selectedDriver={selectedDriver}
+          lane={lane}
         />
         <OrbitControls
           makeDefault
@@ -116,6 +145,7 @@ export function RaceViewport({
           maxPolarAngle={Math.PI / 2 - 0.02}
           enabled={cameraMode !== 'follow'}
         />
+        <DrawnSignal key={race.meta.id} onDrawn={() => onDrawn(race.meta.id)} />
       </Canvas>
 
       {splash && (
@@ -168,12 +198,35 @@ export function RaceViewport({
             </div>
           </div>
         )}
-        <div className="hidden items-center gap-3 text-[11px] text-zinc-500 sm:flex">
-          {race.track.corners.length} turns · {race.drivers.length} drivers
+        <div className="flex flex-col items-end gap-1 text-[11px] text-zinc-500">
+          <div className="hidden sm:block">
+            {race.track.corners.length} turns · {race.drivers.length} drivers
+          </div>
+          {scenic && (
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              className="pointer-events-auto rounded text-[10px] text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            >
+              © OpenStreetMap contributors
+            </a>
+          )}
         </div>
       </div>
     </div>
   )
+}
+
+/** Reports the first drawn frame. That frame is the slow one: it sends the scene to the graphics chip. */
+function DrawnSignal({ onDrawn }: { onDrawn: () => void }) {
+  const frames = useRef(0)
+  // Runs before each frame is drawn, so on the second run the first one is done.
+  useFrame(() => {
+    frames.current += 1
+    if (frames.current === 2) onDrawn()
+  })
+  return null
 }
 
 function Sky() {
@@ -264,30 +317,40 @@ const CURTAIN_OPACITY = 0.35
 /** Bridge walls sit just outside the track edge lines, so the two surfaces never overlap. */
 const BRIDGE_EDGE = 1.04
 
-function Track({
-  track,
-  transform,
-}: {
-  track: RaceData['track']
-  transform: SceneTransform
-}) {
-  const curve = useMemo(() => {
-    const points = track.points.map((point) => new THREE.Vector3(...transform.point(point)))
-    if (points.length > 2 && points[0].distanceToSquared(points[points.length - 1]) < 0.001) {
-      points.pop()
-    }
-    return new THREE.CatmullRomCurve3(points, true, 'centripetal', 0.5)
-  }, [track.points, transform])
+type TrackSample = { point: THREE.Vector3; normal: THREE.Vector3 }
 
+/** The centre line of the track at even steps, with the direction across it. */
+function sampleTrack(track: RaceData['track'], transform: SceneTransform): TrackSample[] {
+  const points = track.points.map((point) => new THREE.Vector3(...transform.point(point)))
+  if (points.length > 2 && points[0].distanceToSquared(points[points.length - 1]) < 0.001) {
+    points.pop()
+  }
+  const curve = new THREE.CatmullRomCurve3(points, true, 'centripetal', 0.5)
+  const segments = 900
+  return Array.from({ length: segments }, (_, index) => {
+    const point = curve.getPointAt(index / segments)
+    const tangent = curve.getTangentAt(index / segments)
+    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize()
+    if (normal.lengthSq() < 0.001) normal.set(1, 0, 0)
+    return { point, normal }
+  })
+}
+
+function Track({
+  samples,
+  transform,
+  curtain: showCurtain,
+  outline,
+}: {
+  samples: TrackSample[]
+  transform: SceneTransform
+  /** Whether to draw the elevation curtain; solid ground replaces it. */
+  curtain: boolean
+  /** Whether the edge lines show faintly through hills in front of the track. */
+  outline: boolean
+}) {
   const { road, edges, curtain, bridge } = useMemo(() => {
-    const segments = 900
-    const samples = Array.from({ length: segments }, (_, index) => {
-      const point = curve.getPointAt(index / segments)
-      const tangent = curve.getTangentAt(index / segments)
-      const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize()
-      if (normal.lengthSq() < 0.001) normal.set(1, 0, 0)
-      return { point, normal }
-    })
+    const segments = samples.length
     // Where the track passes over itself, each edge has a span with a bridge instead of a curtain.
     const centre = samples.map(({ point }) => point)
     const crossover = findCrossover(centre)
@@ -368,7 +431,7 @@ function Track({
       edges: [band(1, edge), band(-edge, -1)],
       curtain: [band(1, 1, true), band(-1, -1, true)],
     }
-  }, [curve, transform.halfWidth])
+  }, [samples, transform.halfWidth])
 
   useEffect(() => {
     return () => {
@@ -393,13 +456,25 @@ function Track({
           <meshBasicMaterial color="#f4f4f5" side={THREE.DoubleSide} />
         </mesh>
       ))}
+      {edges.map((buffer) => (
+        <mesh key={buffer.uuid} geometry={buffer} visible={outline} renderOrder={1}>
+          <meshBasicMaterial
+            color="#f4f4f5"
+            transparent
+            opacity={0.22}
+            depthTest={false}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
       {bridge && (
         <mesh geometry={bridge}>
           <meshStandardMaterial color="#71717a" roughness={0.9} side={THREE.DoubleSide} />
         </mesh>
       )}
       {curtain.map((buffer) => (
-        <mesh key={buffer.uuid} geometry={buffer} renderOrder={-1}>
+        <mesh key={buffer.uuid} geometry={buffer} renderOrder={-1} visible={showCurtain}>
           <meshBasicMaterial
             color="#3f3f46"
             vertexColors
@@ -438,10 +513,14 @@ function checkerTexture() {
 function StartFinish({
   track,
   transform,
+  narrow,
 }: {
   track: RaceData['track']
   transform: SceneTransform
+  /** Keeps the posts beside the road, clear of the pit lane. */
+  narrow: boolean
 }) {
+  const post = transform.halfWidth * (narrow ? 1.06 : 1.7)
   const start = transform.point(track.start)
   const points = useMemo(
     () => track.points.map((point) => new THREE.Vector3(...transform.point(point))),
@@ -458,19 +537,19 @@ function StartFinish({
   return (
     <group position={[start[0], start[1], start[2]]} rotation={[0, rotation, 0]}>
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[transform.halfWidth * 2.4, 2.4]} />
+        <planeGeometry args={[transform.halfWidth * (narrow ? 2 : 2.4), 2.4]} />
         <meshBasicMaterial map={texture} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[-transform.halfWidth * 1.7, 2.4, 0]}>
+      <mesh position={[-post, 2.4, 0]}>
         <boxGeometry args={[0.12, 4.8, 0.12]} />
         <meshStandardMaterial color="#71717a" />
       </mesh>
-      <mesh position={[transform.halfWidth * 1.7, 2.4, 0]}>
+      <mesh position={[post, 2.4, 0]}>
         <boxGeometry args={[0.12, 4.8, 0.12]} />
         <meshStandardMaterial color="#71717a" />
       </mesh>
       <mesh position={[0, 4.8, 0]}>
-        <boxGeometry args={[transform.halfWidth * 3.6, 0.28, 0.18]} />
+        <boxGeometry args={[post * 2 + 0.2, 0.28, 0.18]} />
         <meshStandardMaterial color="#a1a1aa" />
       </mesh>
       <mesh position={[0, 4.8, 0]}>
@@ -513,6 +592,21 @@ function CornerLabels({
   )
 }
 
+/** Where a car is drawn. A car in the pits moves with the pit lane, which is drawn further out. */
+function placeCar(
+  race: RaceData,
+  driver: DriverData,
+  time: number,
+  transform: SceneTransform,
+  lane: PitLane | null,
+) {
+  const sample = sampleDriver(driver, time, race.time.step)
+  const car = new THREE.Vector3(...transform.point([sample.x, sample.y, sample.z]))
+  if (!lane || !isPitting(race, driver.code, time)) return car
+  const shift = pitShift(lane, car.x, car.z)
+  return car.set(car.x + shift.x, car.y, car.z + shift.z)
+}
+
 function DriverMarkers({
   race,
   store,
@@ -521,6 +615,8 @@ function DriverMarkers({
   onClickDriver,
   highlight,
   follow,
+  onTop,
+  lane,
 }: {
   race: RaceData
   store: PlaybackStore
@@ -529,6 +625,9 @@ function DriverMarkers({
   onClickDriver: (code: string) => void
   highlight: HighlightEvent | null
   follow: boolean
+  /** Draws the dots over everything, so the scenery never hides a car. */
+  onTop: boolean
+  lane: PitLane | null
 }) {
   const overtake = highlight?.kind === 'overtake' ? highlight.event : null
   const rival =
@@ -552,6 +651,8 @@ function DriverMarkers({
             Boolean(selectedDriver) && selectedDriver !== driver.code && rival !== driver.code
           }
           follow={follow}
+          onTop={onTop}
+          lane={lane}
           labelOffset={
             !follow || !rival
               ? 0
@@ -576,6 +677,8 @@ function DriverMarker({
   selected,
   dimmed,
   follow,
+  onTop,
+  lane,
   labelOffset,
   onSelect,
 }: {
@@ -586,6 +689,8 @@ function DriverMarker({
   selected: boolean
   dimmed: boolean
   follow: boolean
+  onTop: boolean
+  lane: PitLane | null
   /** Pixels to move the label beside the dot, so a battle's labels never cover either car. */
   labelOffset: number
   onSelect: () => void
@@ -601,9 +706,8 @@ function DriverMarker({
     group.current.visible = active
     if (label.current) label.current.style.opacity = active ? (dimmed ? '0.45' : '1') : '0'
     if (!active) return
-    const sample = sampleDriver(driver, time, race.time.step)
-    const [x, y, z] = transform.point([sample.x, sample.y, sample.z])
-    group.current.position.set(x, y + 0.35, z)
+    const car = placeCar(race, driver, time, transform, lane)
+    group.current.position.set(car.x, car.y + 0.35, car.z)
     group.current.scale.setScalar(selected && !follow ? 1.45 : dimmed ? 0.82 : 1)
   })
 
@@ -624,13 +728,14 @@ function DriverMarker({
         <sphereGeometry args={[0.7, 8, 8]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <mesh>
+      <mesh renderOrder={onTop ? 1 : 0}>
         <sphereGeometry args={[0.23, 16, 16]} />
         <meshBasicMaterial
           color={color}
           transparent
           opacity={dimmed ? 0.5 : 1}
           depthWrite
+          depthTest={!onTop}
         />
       </mesh>
       <mesh scale={[1.9, 1.9, 1.9]} visible={!(selected && follow)}>
@@ -685,12 +790,14 @@ function CameraRig({
   transform,
   cameraMode,
   selectedDriver,
+  lane,
 }: {
   race: RaceData
   store: PlaybackStore
   transform: SceneTransform
   cameraMode: CameraMode
   selectedDriver: string | null
+  lane: PitLane | null
 }) {
   const camera = useThree((state) => state.camera)
   const controls = useThree((state) => state.controls) as OrbitLike | null
@@ -730,7 +837,8 @@ function CameraRig({
     if (!driver) return
     const time = store.time
     const sample = sampleDriver(driver, time, race.time.step)
-    const car = new THREE.Vector3(...transform.point([sample.x, sample.y, sample.z]))
+    const car = placeCar(race, driver, time, transform, lane)
+    const recorded = transform.point([sample.x, sample.y, sample.z])
     // A seek, another driver or another race makes the last heading belong to another place.
     const previous = chase.current?.driver === driver ? chase.current : null
     const sought = previous !== null && Math.abs(time - previous.time) > SEEK_SECONDS
@@ -754,7 +862,7 @@ function CameraRig({
       const feed = distance / transform.scale
       return new THREE.Vector3(
         ...transform.point([sample.x + heading[0] * feed, sample.y + heading[1] * feed, sample.z]),
-      )
+      ).add(new THREE.Vector3(car.x - recorded[0], 0, car.z - recorded[2]))
     }
     const desired = onTrack(-CHASE_DISTANCE)
     desired.y = Math.max(car.y, desired.y) + CHASE_HEIGHT
@@ -771,14 +879,17 @@ function CameraRig({
 function EventBeacon({
   highlight,
   transform,
+  lane,
 }: {
   highlight: HighlightEvent
   transform: SceneTransform
+  lane: PitLane | null
 }) {
   const ring = useRef<THREE.Mesh>(null)
   const material = useRef<THREE.MeshBasicMaterial>(null)
   const point = highlight.event
   const [x, y, z] = transform.point([point.x, point.y, point.z])
+  const shift = lane && highlight.kind === 'pit' ? pitShift(lane, x, z) : { x: 0, z: 0 }
   // Pit banner: the stop duration leads; an unknown duration is left out.
   const label =
     highlight.kind === 'overtake' ? (
@@ -818,7 +929,7 @@ function EventBeacon({
   })
 
   return (
-    <group position={[x, y, z]}>
+    <group position={[x + shift.x, y, z + shift.z]}>
       <mesh ref={ring} position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.55, 0.85, 48]} />
         <meshBasicMaterial

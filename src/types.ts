@@ -201,3 +201,24 @@ export type FeedItem =
       driver: string
       raw: FastestLap
     }
+
+/** What stands around a circuit. Places are feed positions, like the track points. */
+export type SceneryData = {
+  /** A street circuit: walls beside the road, and no runoff. */
+  street: boolean
+  /**
+   * The way through the pits, the first and last point of it with a pit box, and whether the
+   * garages stand between it and the track.
+   */
+  pit: { lane: TrackPoint[]; boxes: [first: number, last: number]; inner: boolean } | null
+  /** The outline of each gravel trap. */
+  gravel: [x: number, y: number][][]
+  trees: [x: number, y: number][]
+  /** The corners of each grandstand, with their height from 0 (front) to 1 (back). */
+  stands: [x: number, y: number, rise: number][][]
+  /** The outline of each building, with its height in metres. */
+  buildings: { height: number; outline: [x: number, y: number][] }[]
+}
+
+/** How the track view is drawn: with the scenery around it, or the bare track. */
+export type TrackStyle = 'scenic' | 'simple'

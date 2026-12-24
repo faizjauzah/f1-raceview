@@ -12,7 +12,7 @@ export type SceneTransform = {
 /** A unit direction over the ground, as feed x and y (scene x and -z). */
 export type Heading = [x: number, y: number]
 
-export const ELEVATION = 5
+export const ELEVATION = 3
 /** Height of the ground grid. */
 export const GROUND_Y = -0.35
 /** Gap between the ground and the lowest point of the track. */
@@ -122,7 +122,7 @@ export function orbitPosition(aspect = ORBIT_ASPECT): [number, number, number] {
   return [0, 34 * back, 125 * back]
 }
 
-type ScenePoint = { x: number; y: number; z: number }
+export type ScenePoint = { x: number; y: number; z: number }
 
 /** Finds where the track passes over itself, as point indices on the upper and lower road. */
 export function findCrossover(points: ScenePoint[]): { upper: number; lower: number } | null {

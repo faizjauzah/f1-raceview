@@ -12,6 +12,16 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
+    // Without a graphics chip the scenery draws slowly, so only its own tests show it.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: 'http://127.0.0.1:4173',
+          localStorage: [{ name: 'raceview:track-style', value: 'simple' }],
+        },
+      ],
+    },
     launchOptions: {
       args: ['--enable-unsafe-swiftshader'],
     },

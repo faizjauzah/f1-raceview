@@ -6,18 +6,54 @@ import { LapChart } from '@/components/LapChart'
 import { PlaybackBar } from '@/components/PlaybackBar'
 import { RaceViewport } from '@/components/RaceViewport'
 import { TimingTower } from '@/components/TimingTower'
-import { indexAt, loadRace, loadRaces, raceEvents, shareUrl, STATUSES, statusAt } from '@/lib/data'
+import {
+  indexAt,
+  loadRace,
+  loadRaces,
+  loadScenery,
+  raceEvents,
+  shareUrl,
+  STATUSES,
+  statusAt,
+} from '@/lib/data'
 import { usePlayback, usePlaybackSnapshot } from '@/lib/playback'
-import type { FeedItem, HighlightEvent, RaceData, RaceMeta } from '@/types'
+import type {
+  FeedItem,
+  HighlightEvent,
+  RaceData,
+  RaceMeta,
+  SceneryData,
+  TrackStyle,
+} from '@/types'
 import type { RefObject } from 'react'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
 type CentreView = 'track' | 'chart'
 
-const VIEWS: { id: CentreView; label: string }[] = [
-  { id: 'track', label: 'Track' },
+const VIEWS: { id: TrackStyle | 'chart'; label: string }[] = [
+  { id: 'scenic', label: 'Scenic' },
+  { id: 'simple', label: 'Simple' },
   { id: 'chart', label: 'Lap chart' },
 ]
+
+const STYLE_KEY = 'raceview:track-style'
+
+// Storage can be blocked by the browser; the choice then lasts until the page closes.
+function loadStyle(): TrackStyle {
+  try {
+    return localStorage.getItem(STYLE_KEY) === 'simple' ? 'simple' : 'scenic'
+  } catch {
+    return 'scenic'
+  }
+}
+
+function saveStyle(style: TrackStyle) {
+  try {
+    localStorage.setItem(STYLE_KEY, style)
+  } catch {
+    // Not saved.
+  }
+}
 
 function isDesktop() {
   return window.matchMedia('(min-width: 1024px)').matches
@@ -116,6 +152,9 @@ export default function App() {
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null)
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
   const [view, setView] = useState<CentreView>('track')
+  const [chosenStyle, setChosenStyle] = useState(loadStyle)
+  const [scenery, setScenery] = useState<SceneryData | null>(null)
+  const [drawnRace, setDrawnRace] = useState('')
   const [highlight, setHighlight] = useState<HighlightEvent | null>(null)
   const [timingOpen, setTimingOpen] = useState(isDesktop)
   const [eventsOpen, setEventsOpen] = useState(isDesktop)
@@ -176,16 +215,20 @@ export default function App() {
     }
   }, [])
 
+  const trackStyle = scenery ? chosenStyle : 'simple'
+
   useEffect(() => {
     const meta = races.find((item) => item.id === raceId)
     if (!meta) return
     let alive = true
     setLoading(true)
     setError(null)
-    loadRace(meta.file)
-      .then((data) => {
+    // Together, so the bare track never shows before its scenery.
+    Promise.all([loadRace(meta.file), loadScenery(meta)])
+      .then(([data, surroundings]) => {
         if (!alive) return
         setRace(data)
+        setScenery(surroundings)
         store.reset(data.time.duration)
         // A link's time and driver only mean something in the race it names.
         const link = new URLSearchParams(window.location.search)
@@ -240,6 +283,16 @@ export default function App() {
     },
     [cameraMode],
   )
+
+  const handleViewChange = useCallback((id: TrackStyle | 'chart') => {
+    if (id === 'chart') {
+      setView('chart')
+      return
+    }
+    setView('track')
+    setChosenStyle(id)
+    saveStyle(id)
+  }, [])
 
   // The lap chart has no camera, so a click only selects. Phones have no Escape: a second click clears.
   const handleClickLine = useCallback(
@@ -359,6 +412,9 @@ export default function App() {
   }, [race, store, selectedDriver, cameraMode, highlight, events, handleSeekEvent, toggleFollow])
 
   const status = useMemo(() => (race ? statusAt(race, snapshot.time) : 1), [race, snapshot.time])
+  const current = view === 'chart' ? 'chart' : trackStyle
+  // Building the scene takes a moment too. The lap chart covers the track, so it need not wait.
+  const waiting = loading || (view === 'track' && drawnRace !== race?.meta.id)
   const highlightKey = highlight ? `${highlight.kind}:${highlight.event.id}` : null
 
   if (!race) {
@@ -416,10 +472,12 @@ export default function App() {
                 <button
                   key={id}
                   type="button"
-                  aria-pressed={view === id}
-                  onClick={() => setView(id)}
-                  className={`h-8 rounded-[3px] px-3 text-[9px] font-medium uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset lg:h-6 ${
-                    view === id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'
+                  aria-pressed={current === id}
+                  disabled={id === 'scenic' && !scenery}
+                  title={id === 'scenic' && !scenery ? 'No scenery for this circuit yet' : undefined}
+                  onClick={() => handleViewChange(id)}
+                  className={`h-8 rounded-[3px] px-3 text-[9px] font-medium uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset disabled:opacity-40 lg:h-6 ${
+                    current === id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'
                   }`}
                 >
                   {label}
@@ -436,7 +494,10 @@ export default function App() {
               highlight={highlight}
               status={status}
               visible={view === 'track'}
+              scenery={scenery}
+              trackStyle={trackStyle}
               onClickDriver={handleClickDriver}
+              onDrawn={setDrawnRace}
             />
             {view === 'chart' && (
               <MemoLapChart
@@ -447,14 +508,18 @@ export default function App() {
                 onSeek={handleSeek}
               />
             )}
-            {(loading || error) && (
-              <div className="absolute inset-0 flex items-center justify-center bg-[#09090b]/75 backdrop-blur-sm">
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-5 py-4 text-center">
+            {(waiting || error) && (
+              <div
+                data-testid="loading"
+                className="absolute inset-0 z-50 flex items-center justify-center bg-[#09090b]"
+              >
+                <div className="flex flex-col items-center rounded-lg border border-zinc-800 bg-zinc-950 px-5 py-4 text-center">
+                  {!error && <Loader2 className="mb-3 size-4 animate-spin text-zinc-400" />}
                   <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
                     {error ? 'Race data' : 'Loading race'}
                   </div>
                   <div className="mt-1 max-w-[320px] text-xs text-zinc-300">
-                    {error ?? 'Fetching telemetry frames…'}
+                    {error ?? races.find((item) => item.id === raceId)?.name}
                   </div>
                 </div>
               </div>

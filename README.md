@@ -2,16 +2,17 @@
 
 A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed race data is shipped as static JSON, so the whole app runs on GitHub Pages.
 
-![RaceView replay](docs/raceview.png)
+![RaceView following Max Verstappen through the first corners at Suzuka](docs/raceview.png)
 
-![RaceView with both sidebars collapsed](docs/raceview-collapsed.png)
+![Las Vegas and its buildings from above, with both sidebars collapsed](docs/raceview-collapsed.png)
 
 ## What it does
 
-- 3D circuit ribbon with real elevation (5× exaggeration), white track edge lines, an elevation curtain down to the ground, start/finish gantry, turn markers, and every car smoothly interpolated between one-second frames.
+- 3D circuit ribbon with real elevation (3× exaggeration), white track edge lines, an elevation curtain down to the ground, start/finish gantry, turn markers, and every car smoothly interpolated between one-second frames.
+- The real surroundings of every circuit: grandstands, buildings, trees and gravel traps from OpenStreetMap, with barriers, kerbs, runoff, the pit lane and garages. Buildings fade where they would hide the track. A loading screen stays up until the whole scene is drawn.
 - Three-column desktop layout: live timing on the left, 3D track in the centre, events on the right; both sidebars stay visible and each collapses to a narrow rail.
 - Phones use a bottom accordion: the track fills the screen, the timer and event headers dock above the playback bar, and only one panel expands at a time. The playback bar puts the timeline above every button.
-- A **Track | Lap chart** switch above the centre view. The lap chart draws each driver's race position at the end of every lap completed so far, in team colours with a dashed line for a team's second driver. Click a line to select its driver, or a lap number (every fifth lap, or every tenth on a narrow screen) to seek to the leader's start of that lap. Click a selected line again to clear it. A camera button returns to the track.
+- A **Scenic | Simple | Lap chart** switch above the centre view. **Simple** shows the bare track; the browser remembers the choice between the two. The lap chart draws each driver's race position at the end of every lap completed so far, in team colours with a dashed line for a team's second driver. Click a line to select its driver, or a lap number (every fifth lap, or every tenth on a narrow screen) to seek to the leader's start of that lap. Click a selected line again to clear it. A camera button returns to the track.
 - Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom. A short splash over the track says so on each page load.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
 - Live classification tower with the interval to the car ahead or the gap to the leader, position changes, team colours, tyre compound, pit count, and lap. Intervals under one second are highlighted.
@@ -70,9 +71,19 @@ Caches live in `.cache/openf1/` and `.cache/fastf1/` and are ignored by git. Add
 
 In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the OpenF1 calendar, skips races that have not finished or were cancelled, exports only the ones missing from `races.json`, validates the JSON, and commits to `main`. Because a push made with the default `GITHUB_TOKEN` does not trigger other workflows, the job then dispatches the Pages deploy itself, so the site updates without a manual step. A failed race is left out, so the next run retries it. To force a specific race to be re-exported, run **Actions → Refresh race data** with the year and a race name. Nothing runs locally: GitHub's scheduler starts the job on GitHub's runners. GitHub disables scheduled workflows after 60 days without repository activity, so after the winter break, run the workflow once manually.
 
+### Scenery
+
+`public/scenery/` has one file per circuit, shared by all of its races, and an `index.json` that lists them. A circuit without a file still works, with only the Simple view. To add one, put its rough location in `CIRCUITS` in the script and run:
+
+```bash
+scripts/.venv/bin/python scripts/export_scenery.py --circuits "Monza"
+```
+
+The script needs an exported race of that circuit. It lays the track on the mapped roads and stops if they do not match. Map data is cached in `.cache/osm/`; the public map server is often busy, so the script waits and tries again. This is not part of the daily refresh ([ADR 0008](docs/adr/0008-scenery-from-openstreetmap.md)).
+
 ### Payload shape
 
-- Coordinates are decimetres; `z` is elevation. The frontend scales the track to a 100-unit scene and applies 5× vertical exaggeration. It also smooths the track height by distance and places cars on that smoothed surface. The track is drawn wider than it really is, so where two parts of the lap run side by side (Baku, Jeddah, Monaco) each one is trimmed on its inner side.
+- Coordinates are decimetres; `z` is elevation. The frontend scales the track to a 100-unit scene and applies 3× vertical exaggeration. It also smooths the track height by distance and places cars on that smoothed surface. The track is drawn wider than it really is, so where two parts of the lap run side by side (Baku, Jeddah, Monaco) each one is trimmed on its inner side.
 - Frames are one-second keyframes from the winner's start to the winner's chequered flag. The client interpolates positions, so playback stays smooth without shipping 3.7 Hz samples.
 - Car telemetry uses the same one-second frames: speed in km/h, gear, throttle and brake from 0 to 100, and DRS. Missing, sentinel, and corrupt samples are `null`; a driver with no usable running telemetry omits the arrays entirely.
 - Tyres use integer codes: `1` soft, `2` medium, `3` hard, `4` intermediate, `5` wet.
@@ -89,9 +100,9 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges, side-by-side sections, the orbit view's framing and the chase camera's direction. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges, side-by-side sections, the orbit view's framing, the chase camera's direction, and scenery that stays off the road and out of the pit lane on every circuit. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs, and how the scenery is matched to the map. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
-`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
+`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the scenery, its loading screen, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
 
 ## Deploy to GitHub Pages
 
@@ -131,8 +142,10 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 - **2026 Madring and Kuala Lumpur have no circuit metadata.** FastF1 does not publish corners for them yet, so those replays have no corner markers and overtake locations fall back to sector straights.
 - **OpenF1 mislabelled the 2026 Kuala Lumpur meeting as "Bahrain Grand Prix".** The race file and its id are correct; only the display name comes from the upstream meeting feed. Re-export that race once OpenF1 fixes the name.
 - **Monaco 2026 cannot be exported yet.** OpenF1's position feed for that race ends about 57 minutes in, and the exporter refuses a replay whose cars would freeze before the flag. The daily refresh retries it; the file appears if upstream backfills the gap.
+- **Scenery is as complete as the map.** Austin and Jeddah have no mapped trees, for example. Barriers, kerbs, runoff and the land are estimated, and so is the height of a building that has none on the map. Buildings over the road are left out ([ADR 0008](docs/adr/0008-scenery-from-openstreetmap.md)).
+- **The Scenic view needs a graphics chip.** Without one it runs at about 15 frames per second; the Simple view stays smooth.
 - Only races where OpenF1 has telemetry (2023+) can be exported.
 
 ## Attribution
 
-Telemetry: [OpenF1](https://openf1.org). Circuit metadata: [FastF1](https://docs.fastf1.dev) / [MultiViewer](https://multiviewer.app). This is an unofficial, non-commercial project and is not associated with Formula 1, the FIA, or any team. No official logos or broadcast material are included. Check the upstream data terms before redistributing derived data.
+Telemetry: [OpenF1](https://openf1.org). Circuit metadata: [FastF1](https://docs.fastf1.dev) / [MultiViewer](https://multiviewer.app). Scenery: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. This is an unofficial, non-commercial project and is not associated with Formula 1, the FIA, or any team. No official logos or broadcast material are included. Check the upstream data terms before redistributing derived data.

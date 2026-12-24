@@ -1,7 +1,18 @@
-import type { DriverData, FeedItem, RaceData, RaceMeta, Retirement, StewardEntry } from '@/types'
+import type {
+  DriverData,
+  FeedItem,
+  RaceData,
+  RaceMeta,
+  Retirement,
+  SceneryData,
+  StewardEntry,
+} from '@/types'
 
 const BASE = import.meta.env.BASE_URL
 const raceCache = new Map<string, Promise<RaceData>>()
+const sceneryCache = new Map<string, Promise<SceneryData | null>>()
+/** The circuits that have scenery. */
+let sceneryIndex: Promise<string[]> | undefined
 
 export async function loadRaces(): Promise<RaceMeta[]> {
   const response = await fetch(`${BASE}data/races.json`)
@@ -22,6 +33,38 @@ export function loadRace(file: string): Promise<RaceData> {
       throw reason
     })
   raceCache.set(file, request)
+  return request
+}
+
+async function loadSceneryIndex(): Promise<string[]> {
+  const response = await fetch(`${BASE}scenery/index.json`)
+  if (!response.ok) throw new Error(`Could not load the scenery list (${response.status})`)
+  return response.json()
+}
+
+async function fetchScenery(id: string): Promise<SceneryData | null> {
+  sceneryIndex ??= loadSceneryIndex()
+  if (!(await sceneryIndex).includes(id)) return null
+  const response = await fetch(`${BASE}scenery/${id}.json`)
+  if (!response.ok) throw new Error(`Could not load the scenery of ${id} (${response.status})`)
+  return response.json()
+}
+
+/**
+ * What stands around a race's circuit, or null when there is none. Scenery is an extra: when it
+ * cannot load, the replay goes on with the bare track. All races of a circuit share one file.
+ */
+export function loadScenery(meta: RaceMeta): Promise<SceneryData | null> {
+  const id = meta.circuitName.toLowerCase().replaceAll(' ', '-')
+  const cached = sceneryCache.get(id)
+  if (cached) return cached
+  const request = fetchScenery(id).catch(() => {
+    // Forgotten, so opening the circuit again tries again.
+    sceneryIndex = undefined
+    sceneryCache.delete(id)
+    return null
+  })
+  sceneryCache.set(id, request)
   return request
 }
 
@@ -173,6 +216,20 @@ export function isInPit(race: RaceData, code: string, time: number) {
       pit.driver === code &&
       time <= pit.raceTime &&
       time >= pit.raceTime - (pit.laneDuration ?? 0),
+  )
+}
+
+/** Seconds before and after the pit lane that belong to its ways in and out. */
+const PIT_LEAD = 18
+
+/** Whether the driver is in the pit lane, or on the way in or out. */
+export function isPitting(race: RaceData, code: string, time: number) {
+  return race.pits.some(
+    (pit) =>
+      pit.driver === code &&
+      pit.laneDuration !== null &&
+      time <= pit.raceTime + PIT_LEAD &&
+      time >= pit.raceTime - pit.laneDuration - PIT_LEAD,
   )
 }
 
