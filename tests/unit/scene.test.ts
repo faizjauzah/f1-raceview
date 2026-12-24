@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { PerspectiveCamera, Vector3 } from 'three'
 import {
   CAMERA_FOV,
   chaseHeading,
@@ -91,15 +90,21 @@ test('the orbit view starts with the horizon in the top quarter and every circui
     })
   // Canvas shapes: a tall phone, a phone, a 1440 px and a 1920 px desktop with panels, an ultrawide.
   for (const aspect of [0.66, 0.774, 1.029, 1.344, 2.2]) {
-    const camera = new PerspectiveCamera(CAMERA_FOV, aspect, 0.1, 700)
-    camera.position.set(...orbitPosition(aspect))
-    camera.lookAt(0, 2, 0)
-    camera.updateMatrixWorld()
-    const horizon = camera.position.clone().add(new Vector3(0, 0, -1e6)).project(camera).y
+    const [, height, back] = orbitPosition(aspect)
+    const half = Math.tan((CAMERA_FOV * Math.PI) / 360)
+    // The camera looks at (0, 2, 0). In frame, x and y run from -1 to 1, as in three's projection;
+    // done by hand because CI runs these tests without installing packages.
+    const drop = height - 2
+    const project = ([x, y, z]: [number, number, number]) => {
+      const depth = (back * (back - z) - drop * (y - height)) / Math.hypot(drop, back)
+      const up = (back * (y - height) + drop * (back - z)) / Math.hypot(drop, back)
+      return { x: x / (depth * half * aspect), y: up / (depth * half) }
+    }
+    const horizon = project([0, height, -1e6]).y
     assert.ok(horizon > 0.5 && horizon < 1, `horizon at ${horizon} for aspect ${aspect}`)
     for (const { file, points } of circuits) {
       for (const point of points) {
-        const { x, y } = new Vector3(...point).project(camera)
+        const { x, y } = project(point)
         assert.ok(Math.abs(x) < 0.97 && Math.abs(y) < 0.97, `${file} cut off at aspect ${aspect}`)
       }
     }
