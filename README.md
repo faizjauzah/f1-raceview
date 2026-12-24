@@ -72,7 +72,7 @@ In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the
 
 ### Payload shape
 
-- Coordinates are decimetres; `z` is elevation. The frontend scales the track to a 100-unit scene and applies 5× vertical exaggeration. It also smooths the track height by distance and places cars on that smoothed surface.
+- Coordinates are decimetres; `z` is elevation. The frontend scales the track to a 100-unit scene and applies 5× vertical exaggeration. It also smooths the track height by distance and places cars on that smoothed surface. The track is drawn wider than it really is, so where two parts of the lap run side by side (Baku, Jeddah, Monaco) each one is trimmed on its inner side.
 - Frames are one-second keyframes from the winner's start to the winner's chequered flag. The client interpolates positions, so playback stays smooth without shipping 3.7 Hz samples.
 - Car telemetry uses the same one-second frames: speed in km/h, gear, throttle and brake from 0 to 100, and DRS. Missing, sentinel, and corrupt samples are `null`; a driver with no usable running telemetry omits the arrays entirely.
 - Tyres use integer codes: `1` soft, `2` medium, `3` hard, `4` intermediate, `5` wet.
@@ -89,7 +89,7 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges, the orbit view's framing and the chase camera's direction. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges, side-by-side sections, the orbit view's framing and the chase camera's direction. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
 `test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
 

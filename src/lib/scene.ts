@@ -142,6 +142,66 @@ export function findCrossover(points: ScenePoint[]): { upper: number; lower: num
   return null
 }
 
+/** Samples on each side of a crossover that belong to the bridge. */
+export const BRIDGE_REACH = 40
+
+/**
+ * How far the drawn track reaches from its centre line on each side of every point. It is the half
+ * width, except in a side-by-side section, where both parts stop short of the line midway between.
+ */
+export function trackReach(
+  points: ScenePoint[],
+  halfWidth: number,
+  crossover: ReturnType<typeof findCrossover>,
+): { left: number; right: number }[] {
+  const count = points.length
+  const at: number[] = []
+  let length = 0
+  points.forEach((point, index) => {
+    const next = points[(index + 1) % count]
+    at.push(length)
+    length += Math.hypot(next.x - point.x, next.z - point.z)
+  })
+  const around = (a: number, b: number, total: number) =>
+    Math.min(Math.abs(a - b), total - Math.abs(a - b))
+  return points.map((point, index) => {
+    const reach = { left: halfWidth, right: halfWidth }
+    // At a bridge one part passes over the other, so neither is trimmed.
+    if (
+      crossover &&
+      [crossover.upper, crossover.lower].some((at) => around(index, at, count) <= BRIDGE_REACH)
+    ) {
+      return reach
+    }
+    const before = points[(index + count - 1) % count]
+    const after = points[(index + 1) % count]
+    const along = Math.hypot(after.x - before.x, after.z - before.z) || 1
+    // The same left as the mesh: the tangent turned a quarter in x and z.
+    const normal = { x: -(after.z - before.z) / along, z: (after.x - before.x) / along }
+    for (let other = 0; other < count; other += 1) {
+      // Track this close along the lap is the same road, going round a corner.
+      if (around(at[index], at[other], length) < halfWidth * 6) continue
+      const a = points[other]
+      const b = points[(other + 1) % count]
+      const dx = b.x - a.x
+      const dz = b.z - a.z
+      const t = Math.max(
+        0,
+        Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz || 1)),
+      )
+      const x = a.x + dx * t - point.x
+      const z = a.z + dz * t - point.z
+      const across = x * normal.x + z * normal.z
+      if (across === 0) continue
+      // How far out along the normal the other part becomes the nearer one, less half the gap.
+      const middle = (x * x + z * z) / (2 * Math.abs(across)) - halfWidth * 0.03
+      const side = across > 0 ? 'left' : 'right'
+      reach[side] = Math.min(reach[side], middle)
+    }
+    return reach
+  })
+}
+
 /**
  * The direction from one feed position of a car to a later one. Keeps the last direction when the
  * car has not moved, or when the feed steps it backwards against the direction of the track.

@@ -8,6 +8,7 @@ import {
   makeTransform,
   orbitPosition,
   smoothHeights,
+  trackReach,
 } from '../../src/lib/scene.ts'
 import type { Heading } from '../../src/lib/scene.ts'
 import type { RaceData, TrackPoint } from '../../src/types.ts'
@@ -53,6 +54,70 @@ test('only Suzuka gets a bridge', () => {
       return findCrossover(track.points.map(point).map(([x, y, z]) => ({ x, y, z })))
     })
   assert.deepEqual(bridges, ['suzuka-2025', 'suzuka-2026'])
+})
+
+/** The centre line at 900 even steps, as the track mesh samples it. */
+function centreLine(id: string) {
+  const track = load(id)
+  const { point, halfWidth } = makeTransform(track)
+  const corners = track.points.map(point)
+  const at = [0]
+  for (let index = 1; index < corners.length; index += 1) {
+    const [a, b] = [corners[index - 1], corners[index]]
+    at.push(at[index - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]))
+  }
+  const length = at[at.length - 1]
+  let from = 0
+  const points = Array.from({ length: 900 }, (_, index) => {
+    const along = (length * index) / 900
+    while (at[from + 1] < along) from += 1
+    const t = (along - at[from]) / (at[from + 1] - at[from] || 1)
+    const [x, y, z] = corners[from].map((value, axis) => value + (corners[from + 1][axis] - value) * t)
+    return { x, y, z }
+  })
+  return { points, halfWidth, reach: trackReach(points, halfWidth, findCrossover(points)) }
+}
+
+test('side-by-side sections are trimmed so that the two parts never overlap', () => {
+  for (const id of ['baku-2025', 'baku-2026', 'jeddah-2025', 'monaco-2024', 'monte-carlo-2025']) {
+    const { points, halfWidth, reach } = centreLine(id)
+    let trimmed = 0
+    points.forEach((point, index) => {
+      const before = points[(index + 899) % 900]
+      const after = points[(index + 1) % 900]
+      const along = Math.hypot(after.x - before.x, after.z - before.z)
+      for (const [side, width] of [[1, reach[index].left], [-1, reach[index].right]]) {
+        if (width === halfWidth) continue
+        trimmed += 1
+        // Room for the track edge line and some road.
+        assert.ok(width > halfWidth * 0.18, `${id} ${index}: ${width}`)
+        const x = point.x - (side * width * (after.z - before.z)) / along
+        const z = point.z + (side * width * (after.x - before.x)) / along
+        points.forEach((other, step) => {
+          const apart = Math.min(Math.abs(step - index), 900 - Math.abs(step - index))
+          if (apart > 40) assert.ok(Math.hypot(other.x - x, other.z - z) > width, `${id} ${index}`)
+        })
+      }
+    })
+    assert.ok(trimmed > 0, id)
+  }
+})
+
+test('every other circuit, with the Suzuka bridge, keeps its full width', () => {
+  const trimmed = readdirSync('public/data')
+    .filter((file) => file !== 'races.json')
+    .map((file) => file.replace('.json', ''))
+    .filter((id) => {
+      const { reach, halfWidth } = centreLine(id)
+      return reach.some(({ left, right }) => Math.min(left, right) < halfWidth)
+    })
+  assert.deepEqual(trimmed, [
+    'baku-2025',
+    'baku-2026',
+    'jeddah-2025',
+    'monaco-2024',
+    'monte-carlo-2025',
+  ])
 })
 
 test('the chase camera heads where the car goes and holds that through a frozen position', () => {

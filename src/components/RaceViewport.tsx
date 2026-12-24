@@ -16,6 +16,7 @@ import {
 import type { PlaybackStore } from '@/lib/playback'
 import type { Heading, SceneTransform } from '@/lib/scene'
 import {
+  BRIDGE_REACH,
   CAMERA_FOV,
   chaseHeading,
   ELEVATION,
@@ -23,6 +24,7 @@ import {
   GROUND_Y,
   makeTransform,
   orbitPosition,
+  trackReach,
 } from '@/lib/scene'
 import type { DriverData, HighlightEvent, RaceData } from '@/types'
 
@@ -286,15 +288,24 @@ function Track({
       if (normal.lengthSq() < 0.001) normal.set(1, 0, 0)
       return { point, normal }
     })
-    const at = (index: number, offset: number) => {
-      const { point, normal } = samples[(index + segments) % segments]
-      return point.clone().addScaledVector(normal, offset * transform.halfWidth)
-    }
     // Where the track passes over itself, each edge has a span with a bridge instead of a curtain.
-    const crossover = findCrossover(samples.map(({ point }) => point))
+    const centre = samples.map(({ point }) => point)
+    const crossover = findCrossover(centre)
+    const reach = trackReach(centre, transform.halfWidth, crossover)
+    // A trimmed side moves inwards as a whole, so its track edge line keeps its width.
+    const at = (index: number, offset: number) => {
+      const wrapped = (index + segments) % segments
+      const { point, normal } = samples[wrapped]
+      const { left, right } = reach[wrapped]
+      const trim = offset > 0 ? left - transform.halfWidth : transform.halfWidth - right
+      return point.clone().addScaledVector(normal, offset * transform.halfWidth + (offset && trim))
+    }
     const spans = crossover
       ? [1, -1].map((offset) => {
-          const near = Array.from({ length: 81 }, (_, index) => index - 40)
+          const near = Array.from(
+            { length: BRIDGE_REACH * 2 + 1 },
+            (_, index) => index - BRIDGE_REACH,
+          )
           const over = near
             .map((step) => crossover.upper + step)
             .filter((index) => {
@@ -313,9 +324,9 @@ function Track({
       const vertices: number[] = []
       const colors: number[] = []
       const indices: number[] = []
-      samples.forEach(({ point, normal }, index) => {
-        const a = point.clone().addScaledVector(normal, from * transform.halfWidth)
-        const b = point.clone().addScaledVector(normal, to * transform.halfWidth)
+      samples.forEach((_, index) => {
+        const a = at(index, from)
+        const b = at(index, to)
         vertices.push(a.x, a.y, a.z, b.x, toGround ? GROUND_Y : b.y, b.z)
         colors.push(1, 1, 1, 1, 1, 1, 1, toGround ? 0 : 1)
         if (span && (index - span.start + segments) % segments < span.end - span.start) return
