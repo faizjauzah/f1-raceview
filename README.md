@@ -2,9 +2,9 @@
 
 A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed race data is shipped as static JSON, so the whole app runs on GitHub Pages.
 
-![RaceView replay](docs/raceview.png)
+![RaceView following Max Verstappen through the first corners at Suzuka](docs/raceview.png)
 
-![RaceView with both sidebars collapsed](docs/raceview-collapsed.png)
+![Las Vegas and its buildings from above, with both sidebars collapsed](docs/raceview-collapsed.png)
 
 ## What it does
 
