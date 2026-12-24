@@ -33,6 +33,21 @@ test('smoothing removes a step between bunched samples and keeps the hill', () =
   assert.ok(range(heights) > range(raw) * 0.97)
 })
 
+test('circuits run in their real direction seen from above', () => {
+  const clockwise = (id: string) => {
+    const track = load(id)
+    const points = track.points.map(makeTransform(track).point)
+    // From above, x points right and z points down the screen, so a positive area is clockwise.
+    const area = points.reduce((sum, [x, , z], index) => {
+      const [nextX, , nextZ] = points[(index + 1) % points.length]
+      return sum + x * nextZ - nextX * z
+    }, 0)
+    return area > 0
+  }
+  for (const id of ['silverstone-2025', 'monza-2025', 'spa-2024']) assert.ok(clockwise(id), id)
+  for (const id of ['interlagos-2025', 'austin-2025']) assert.ok(!clockwise(id), id)
+})
+
 test('a car keeps its own level where Suzuka crosses itself', () => {
   const { points, ...track } = load('suzuka-2025')
   const transform = makeTransform({ points, ...track })
@@ -153,8 +168,9 @@ test('the orbit view starts with the horizon in the top quarter and every circui
       const track = load(file.replace('.json', ''))
       return { file, points: track.points.map(makeTransform(track).point) }
     })
-  // Canvas shapes: a tall phone, a phone, a 1440 px and a 1920 px desktop with panels, an ultrawide.
-  for (const aspect of [0.66, 0.774, 1.029, 1.344, 2.2]) {
+  // Canvas shapes: a tall phone, a phone, a 1440 px and a 1920 px desktop with panels, the shape
+  // from which the camera stops moving back, an ultrawide.
+  for (const aspect of [0.66, 0.774, 1.029, 1.344, 1.56, 2.2]) {
     const [, height, back] = orbitPosition(aspect)
     const half = Math.tan((CAMERA_FOV * Math.PI) / 360)
     // The camera looks at (0, 2, 0). In frame, x and y run from -1 to 1, as in three's projection;
