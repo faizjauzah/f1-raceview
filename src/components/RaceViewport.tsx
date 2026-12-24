@@ -15,6 +15,7 @@ import {
 import type { PlaybackStore } from '@/lib/playback'
 import type { Heading, SceneTransform } from '@/lib/scene'
 import {
+  CAMERA_FOV,
   chaseHeading,
   ELEVATION,
   findCrossover,
@@ -65,7 +66,7 @@ export function RaceViewport({
       <Canvas
         aria-hidden="true"
         frameloop={visible ? 'always' : 'never'}
-        camera={{ position: orbitPosition(1.45), fov: 42, near: 0.1, far: 700 }}
+        camera={{ position: orbitPosition(), fov: CAMERA_FOV, near: 0.1, far: 700 }}
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import {
+  CAMERA_FOV,
   chaseHeading,
   findCrossover,
   makeTransform,
@@ -90,7 +91,7 @@ test('the orbit view starts with the horizon in the top quarter and every circui
     })
   // Canvas shapes: a tall phone, a phone, a 1440 px and a 1920 px desktop with panels, an ultrawide.
   for (const aspect of [0.66, 0.774, 1.029, 1.344, 2.2]) {
-    const camera = new PerspectiveCamera(42, aspect, 0.1, 700)
+    const camera = new PerspectiveCamera(CAMERA_FOV, aspect, 0.1, 700)
     camera.position.set(...orbitPosition(aspect))
     camera.lookAt(0, 2, 0)
     camera.updateMatrixWorld()
