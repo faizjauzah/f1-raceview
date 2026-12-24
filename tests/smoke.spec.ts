@@ -505,3 +505,24 @@ test('clearing the followed driver in the lap chart leaves follow', async ({ pag
     'true',
   )
 })
+
+test('the splash over the track fades by itself', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('splash')).toBeVisible()
+  await expect(page.getByTestId('splash')).toHaveCount(0)
+})
+
+test('dragging or scrolling the track dismisses the splash', async ({ page }) => {
+  for (const act of [() => page.mouse.down(), () => page.mouse.wheel(0, 100)]) {
+    await page.goto('/')
+    const splash = page.getByTestId('splash')
+    // Holds the splash, so only the viewer's own input can remove it.
+    await splash.evaluate((element) => (element.style.animationPlayState = 'paused'))
+    const box = (await splash.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.75)
+    await expect(splash).toBeVisible()
+    await act()
+    await expect(splash).toHaveCount(0)
+    await page.mouse.up()
+  }
+})

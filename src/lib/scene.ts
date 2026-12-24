@@ -110,6 +110,17 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
   }
 }
 
+/** Vertical field of view of the camera, in degrees. */
+export const CAMERA_FOV = 42
+/** Canvas aspect from which the widest circuit fits; a narrower canvas needs more distance. */
+const ORBIT_ASPECT = 1.45
+
+/** Where the orbit view starts: about 15° above the ground, so the horizon shows. */
+export function orbitPosition(aspect = ORBIT_ASPECT): [number, number, number] {
+  const back = Math.max(1, ORBIT_ASPECT / aspect)
+  return [0, 34 * back, 125 * back]
+}
+
 type ScenePoint = { x: number; y: number; z: number }
 
 /** Finds where the track passes over itself, as point indices on the upper and lower road. */

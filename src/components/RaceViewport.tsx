@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
+import { Rotate3d } from 'lucide-react'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
 import { DataWarning } from '@/components/DataWarning'
@@ -14,7 +15,15 @@ import {
 } from '@/lib/data'
 import type { PlaybackStore } from '@/lib/playback'
 import type { Heading, SceneTransform } from '@/lib/scene'
-import { chaseHeading, ELEVATION, findCrossover, GROUND_Y, makeTransform } from '@/lib/scene'
+import {
+  CAMERA_FOV,
+  chaseHeading,
+  ELEVATION,
+  findCrossover,
+  GROUND_Y,
+  makeTransform,
+  orbitPosition,
+} from '@/lib/scene'
 import type { DriverData, HighlightEvent, RaceData } from '@/types'
 
 type CameraMode = 'orbit' | 'top' | 'follow'
@@ -43,6 +52,7 @@ export function RaceViewport({
 }: RaceViewportProps) {
   const transform = useMemo(() => makeTransform(race.track), [race.track])
   const statusMeta = STATUSES[status] ?? STATUSES[1]
+  const [splash, setSplash] = useState(true)
 
   return (
     <div
@@ -51,14 +61,18 @@ export function RaceViewport({
       aria-label="3D race track. Space plays or pauses. Arrow up and down change the selected driver. Arrow left and right change the selected event. Enter toggles the follow view."
       aria-keyshortcuts="Space ArrowUp ArrowDown ArrowLeft ArrowRight Enter"
       tabIndex={0}
-      onPointerDown={(event) => event.currentTarget.focus({ preventScroll: true })}
+      onPointerDown={(event) => {
+        event.currentTarget.focus({ preventScroll: true })
+        setSplash(false)
+      }}
+      onWheel={() => setSplash(false)}
       onDragStart={(event) => event.preventDefault()}
       className="relative h-full min-h-0 w-full select-none overflow-hidden bg-[#09090b] outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-inset"
     >
       <Canvas
         aria-hidden="true"
         frameloop={visible ? 'always' : 'never'}
-        camera={{ position: [0, 72, 108], fov: 42, near: 0.1, far: 700 }}
+        camera={{ position: orbitPosition(), fov: CAMERA_FOV, near: 0.1, far: 700 }}
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
@@ -101,6 +115,22 @@ export function RaceViewport({
           enabled={cameraMode !== 'follow'}
         />
       </Canvas>
+
+      {splash && (
+        <div
+          aria-hidden="true"
+          data-testid="splash"
+          onAnimationEnd={() => setSplash(false)}
+          className="pointer-events-none absolute inset-0 z-50 flex animate-out flex-col items-center justify-center gap-2 bg-zinc-950/60 text-center fade-out-0 fill-mode-forwards delay-2500 duration-700"
+        >
+          <Rotate3d className="size-8 text-zinc-300" strokeWidth={1.5} />
+          <div className="text-lg font-medium text-zinc-100">Drag to orbit</div>
+          <div className="text-sm text-zinc-300">
+            <span className="pointer-coarse:hidden">Scroll to zoom</span>
+            <span className="hidden pointer-coarse:inline">Pinch to zoom</span>
+          </div>
+        </div>
+      )}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between p-3 sm:p-4">
         <div className="flex flex-col items-start gap-2">
@@ -667,7 +697,7 @@ function CameraRig({
       controls.target.set(0, 1.5, 0)
       controls.update()
     } else if (cameraMode === 'orbit') {
-      camera.position.set(0, 72, 108)
+      camera.position.set(...orbitPosition((camera as THREE.PerspectiveCamera).aspect))
       controls.target.set(0, 2, 0)
       controls.update()
     }
