@@ -44,6 +44,9 @@ _Avoid_: purple lap (for the record itself)
 **Lap chart**: A chart of each driver's race position at the end of each lap. It shows only the laps completed by the current playback time.
 _Avoid_: position chart
 
+**Tyre chart**: A chart of each driver's stints, lap by lap, in the order of race position. It shows only the stints up to the current playback time, with the lap in progress. It shows what happened, never a team's plan.
+_Avoid_: strategy view, tyre strategy
+
 **Places gained**: The recent change in a driver's race position. It counts places, never time.
 _Avoid_: delta
 
@@ -78,6 +81,12 @@ _Avoid_: speed (alone), velocity
 _Avoid_: margin, offset
 
 **Pit stop**: A driver's visit to the pit lane, with the lap, the race clock time of the pit exit, its pit lane duration and stop duration, and the tyre compounds before and after where known.
+
+**Stint**: The laps a driver completes on one set of tyres. It ends when the set is changed, in a pit stop or under a red flag. A visit to the pit lane without a tyre change does not end it, and a new set of the same compound starts a new one.
+_Avoid_: run, tyre phase
+
+**Tyre age**: The number of laps a set of tyres has done, including laps from before the race. A set can already have an age when a stint starts.
+_Avoid_: tyre life, tyre wear
 
 **Pit window**: The time around a pit stop when a change of race position belongs to the stop and not to an overtake. It runs from just before the pit entry until the car is back up to speed after the pit exit.
 
