@@ -1,8 +1,9 @@
 name: Refresh race data
 
 on:
-  # Daily check for races that finished since the last run. Nothing runs on your
-  # machine: GitHub's scheduler starts this job on GitHub's runners.
+  # Daily check for races that finished since the last run, or that had no replay
+  # yet, in this season and the previous one. Nothing runs on your machine:
+  # GitHub's scheduler starts this job on GitHub's runners.
   schedule:
     - cron: "0 8 * * *"
   workflow_dispatch:
@@ -42,8 +43,11 @@ jobs:
           args=""
           if [ -z "$year" ]; then year="$(date -u +%Y)"; fi
           if [ -z "$races" ]; then races="all"; fi
-          if [ "$EVENT_NAME" = "schedule" ]; then args="--missing"; fi
-          echo "year=$year" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            args="--missing"
+            year="$((year - 1)) $year"
+          fi
+          echo "years=$year" >> "$GITHUB_OUTPUT"
           echo "races=$races" >> "$GITHUB_OUTPUT"
           echo "args=$args" >> "$GITHUB_OUTPUT"
 
@@ -55,21 +59,23 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/cache@v4
-        with:
-          path: |
-            .cache/openf1
-            .cache/fastf1
-          key: race-data-${{ steps.target.outputs.year }}-${{ hashFiles('scripts/requirements.txt') }}-${{ steps.target.outputs.races }}
-
       - run: pip install -r scripts/requirements.txt
 
+      # OpenF1's answers are not cached between runs: a retry needs the data of today.
+      # A failure here must not hold back the other races, so the last step reports it.
       - name: Export telemetry JSON
+        id: export
+        continue-on-error: true
         env:
-          YEAR: ${{ steps.target.outputs.year }}
+          YEARS: ${{ steps.target.outputs.years }}
           RACES: ${{ steps.target.outputs.races }}
           ARGS: ${{ steps.target.outputs.args }}
-        run: python scripts/export_race_data.py --year "$YEAR" --races "$RACES" $ARGS
+        run: |
+          status=0
+          for year in $YEARS; do
+            python scripts/export_race_data.py --year "$year" --races "$RACES" $ARGS || status=1
+          done
+          exit $status
 
       # Validation is the gate: a bad export must not reach main.
       - run: node scripts/validate_data.mjs
@@ -83,7 +89,7 @@ jobs:
             echo "Race data unchanged."
             exit 0
           fi
-          git commit -m "chore: refresh ${{ steps.target.outputs.year }} race data"
+          git commit -m "chore: refresh ${{ steps.target.outputs.years }} race data"
           git pull --rebase origin main
           git push
 
@@ -94,3 +100,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run deploy.yml --ref main
+
+      - name: Report races that could not be exported
+        if: ${{ !cancelled() && steps.export.outcome == 'failure' }}
+        run: |
+          echo "::error::A completed race is not in the race list, or was not updated. See the export step."
+          exit 1

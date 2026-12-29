@@ -4,6 +4,7 @@ import { EventFeed } from '@/components/EventFeed'
 import { Header } from '@/components/Header'
 import { LapChart } from '@/components/LapChart'
 import type { MapCameraHandle } from '@/components/MapCamera'
+import { NoReplayNotice } from '@/components/NoReplayNotice'
 import { PlaybackBar } from '@/components/PlaybackBar'
 import { RaceViewport } from '@/components/RaceViewport'
 import { TimingTower } from '@/components/TimingTower'
@@ -23,7 +24,7 @@ import type {
   FeedItem,
   HighlightEvent,
   RaceData,
-  RaceMeta,
+  ListedRace,
   SceneryData,
   TrackStyle,
 } from '@/types'
@@ -158,8 +159,9 @@ function CollapsedSidebar({ label, side, onExpand, buttonRef }: CollapsedSidebar
 export default function App() {
   const store = usePlayback()
   const snapshot = usePlaybackSnapshot()
-  const [races, setRaces] = useState<RaceMeta[]>([])
+  const [races, setRaces] = useState<ListedRace[]>([])
   const [raceId, setRaceId] = useState('')
+  const [linkedWithoutReplay, setLinkedWithoutReplay] = useState<ListedRace | null>(null)
   const [race, setRace] = useState<RaceData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -205,19 +207,21 @@ export default function App() {
     loadRaces()
       .then((items) => {
         if (!alive) return
-        if (items.length === 0) {
+        const playable = items.filter((item) => !item.noReplay)
+        if (playable.length === 0) {
           setError('No races found in public/data/races.json')
           setLoading(false)
           return
         }
         setRaces(items)
-        const latest = items.reduce((newest, item) =>
+        const latest = playable.reduce((newest, item) =>
           item.year > newest.year || (item.year === newest.year && item.round > newest.round)
             ? item
             : newest,
         )
         const linkedId = new URLSearchParams(window.location.search).get('race')
-        const first = items.find((item) => item.id === linkedId) ?? latest
+        const first = playable.find((item) => item.id === linkedId) ?? latest
+        setLinkedWithoutReplay(items.find((item) => item.id === linkedId && item.noReplay) ?? null)
         setRaceId((current) => current || first.id)
       })
       .catch((reason: unknown) => {
@@ -234,7 +238,7 @@ export default function App() {
 
   useEffect(() => {
     const meta = races.find((item) => item.id === raceId)
-    if (!meta) return
+    if (!meta || meta.noReplay) return
     let alive = true
     setLoading(true)
     setError(null)
@@ -328,6 +332,7 @@ export default function App() {
 
   const handleRaceChange = useCallback((id: string) => {
     setRaceId(id)
+    setLinkedWithoutReplay(null)
   }, [])
 
   const handleSeekEvent = useCallback(
@@ -480,6 +485,7 @@ export default function App() {
         onRaceChange={handleRaceChange}
         onCameraChange={handleCameraChange}
       />
+      <NoReplayNotice race={linkedWithoutReplay} onDismiss={() => setLinkedWithoutReplay(null)} />
 
       <main
         id="main"

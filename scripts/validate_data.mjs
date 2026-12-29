@@ -6,7 +6,9 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const dataDir = join(root, 'public', 'data')
 const failures = []
 const dataWarnings = []
+const noReplays = []
 const WARNINGS = ['track-shape', 'car-positions']
+const NO_REPLAY = ['positions-early', 'positions-late', 'lap-times']
 const STEWARD_KINDS = ['penalty', 'served', 'investigation', 'no-further-investigation', 'after-race']
 const PENALTIES = ['time', 'drive-through', 'stop-go']
 
@@ -18,13 +20,21 @@ const races = JSON.parse(readFileSync(join(dataDir, 'races.json'), 'utf8'))
 check(Array.isArray(races) && races.length > 0, 'races.json must be a non-empty array')
 
 for (const meta of races) {
+  if (meta.noReplay) {
+    check(NO_REPLAY.includes(meta.noReplay), `${meta.id}: unknown reason for no replay`)
+    check(!meta.file, `${meta.id}: has both a race file and a reason for no replay`)
+    noReplays.push(`${meta.id}: ${meta.noReplay}`)
+    continue
+  }
   const file = join(dataDir, meta.file)
   const size = statSync(file).size
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
   check(race.version === 4, `${prefix} unknown schema version`)
-  check(race.meta?.id === meta.id, `${prefix} id mismatch`)
+  for (const field of ['id', 'year', 'round', 'name', 'circuitName', 'country']) {
+    check(race.meta?.[field] === meta[field], `${prefix} ${field} differs from races.json`)
+  }
   const warnings = race.meta?.warnings ?? []
   check(
     Array.isArray(warnings) && warnings.every((warning) => WARNINGS.includes(warning)),
@@ -204,6 +214,10 @@ if (bare.length > 0) console.warn(`\nNo scenery yet for: ${bare.join(', ')}`)
 if (dataWarnings.length > 0) {
   console.warn(`\n${dataWarnings.length} race(s) with a data warning:`)
   dataWarnings.forEach((warning) => console.warn(` - ${warning}`))
+}
+if (noReplays.length > 0) {
+  console.warn(`\n${noReplays.length} race(s) listed without a replay:`)
+  noReplays.forEach((race) => console.warn(` - ${race}`))
 }
 if (failures.length > 0) {
   console.error(`\n${failures.length} data validation failure(s):`)

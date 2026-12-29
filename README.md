@@ -22,7 +22,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
 - Full keyboard control: Space play/pause, arrow-key driver and event navigation, focus-visible rings, a skip link, and live status announcements.
-- The complete 2025 season, the 2026 season as races complete, plus Bahrain, Monaco, and Spa from 2024, in one season-grouped selector.
+- Every race of the 2025 and 2026 seasons, plus Bahrain, Monaco, and Spa from 2024, in one season-grouped selector. A race whose source data is too incomplete to play back is listed with the reason.
 
 ## Stack
 
@@ -70,9 +70,11 @@ Output goes to `public/data/`:
 
 A race whose source position feed is faulty still ships, with a **data warning** in its metadata: `track-shape` when over 20% of the track's steps don't move, or `car-positions` when a car's position freezes on over 10% of the frames where it reports speed. The replay shows a dismissible banner, the selector marks the race with ⚠, and `npm run validate:data` lists these races as warnings instead of failing. Hungaroring 2026 and Sakhir 2025 carry one today.
 
-Caches live in `.cache/openf1/` and `.cache/fastf1/` and are ignored by git. Adding another race is the same command with another name, or `--races all` to add every completed race of a season; commit the regenerated JSON. `--missing` exports only races that are not in `races.json` yet, and `--dry-run` lists what would be exported.
+A completed race whose source data is too incomplete to play back has **no replay**. It has no race file; its entry in `races.json` gives the reason as `noReplay`: `positions-early` when the car positions stop within the first 15 minutes, `positions-late` when they stop later but before the flag, or `lap-times`. The selector shows the race disabled with that reason, and a link to it opens the latest race with a notice. Monaco 2026 is the only one today.
 
-In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the OpenF1 calendar, skips races that have not finished or were cancelled, exports only the ones missing from `races.json`, validates the JSON, and commits to `main`. Because a push made with the default `GITHUB_TOKEN` does not trigger other workflows, the job then dispatches the Pages deploy itself, so the site updates without a manual step. A failed race is left out, so the next run retries it. To force a specific race to be re-exported, run **Actions → Refresh race data** with the year and a race name. Nothing runs locally: GitHub's scheduler starts the job on GitHub's runners. GitHub disables scheduled workflows after 60 days without repository activity, so after the winter break, run the workflow once manually.
+Caches live in `.cache/openf1/` and `.cache/fastf1/` and are ignored by git. Adding another race is the same command with another name, or `--races all` to add every completed race of a season; commit the regenerated JSON. `--missing` exports only races that have no replay yet and ignores the OpenF1 cache, and `--dry-run` lists what would be exported.
+
+In CI, the **Refresh race data** workflow runs on a daily schedule. It reads the OpenF1 calendar of this season and the previous one, skips races that have not finished or were cancelled, exports only the ones without a replay, validates the JSON, and commits to `main`. Because a push made with the default `GITHUB_TOKEN` does not trigger other workflows, the job then dispatches the Pages deploy itself, so the site updates without a manual step. A race with incomplete source data is listed without a replay and retried every day. When a race fails for any other reason, the others are still published and the run fails, so the gap is visible on GitHub. To force a specific race to be re-exported, run **Actions → Refresh race data** with the year and a race name. Nothing runs locally: GitHub's scheduler starts the job on GitHub's runners. GitHub disables scheduled workflows after 60 days without repository activity, so after the winter break, run the workflow once manually.
 
 ### Scenery
 
@@ -144,8 +146,8 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 - **2025 Spain has 19 starters.** Lance Stroll withdrew after qualifying, so that race file has 19 drivers; the validator accepts 19 to 22.
 - **2026 has 22 drivers.** Eleven teams race, so the timing tower, validator, and position ranges cover 19 to 22 cars.
 - **2026 Madring and Kuala Lumpur have no circuit metadata.** FastF1 does not publish corners for them yet, so those replays have no corner markers and overtake locations fall back to sector straights.
-- **OpenF1 mislabelled the 2026 Kuala Lumpur meeting as "Bahrain Grand Prix".** The race file and its id are correct; only the display name comes from the upstream meeting feed. Re-export that race once OpenF1 fixes the name.
-- **Monaco 2026 cannot be exported yet.** OpenF1's position feed for that race ends about 57 minutes in, and the exporter refuses a replay whose cars would freeze before the flag. The daily refresh retries it; the file appears if upstream backfills the gap.
+- **The 2026 Bahrain Grand Prix was held in Malaysia.** The April race at Sakhir was cancelled, and round 16 at Sepang was the "Bahrain Grand Prix in Malaysia". OpenF1 gives it the short name and the country Bahrain, so the exporter corrects both (`CORRECTIONS`).
+- **Monaco 2026 has no replay yet.** OpenF1's car positions for that race end about six and a half minutes in (later samples are empty), and the exporter refuses a replay whose cars would freeze before the flag. The daily refresh retries it, so the replay appears if upstream fills the gap.
 - **Scenery is as complete as the map.** Austin and Jeddah have no mapped trees, for example. Barriers, kerbs, runoff and the land are estimated, and so is the height of a building that has none on the map. Buildings over the road are left out ([ADR 0008](docs/adr/0008-scenery-from-openstreetmap.md)).
 - **The Scenic view needs a graphics chip.** Without one it runs at about 15 frames per second; the Simple view stays smooth.
 - Only races where OpenF1 has telemetry (2023+) can be exported.

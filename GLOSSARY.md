@@ -6,7 +6,12 @@ The shared language for a static Formula 1 race replay. A race is a pre-baked se
 
 **Race window**: The interval from the winner's start to the winner's chequered flag. Every race clock value is relative to the start of this window.
 
-**Completed race**: A race session that has finished and was not cancelled. Only completed races have a replay; the announced calendar contains more.
+**Completed race**: A race session that has finished and was not cancelled. Every completed race of a covered season is listed; the announced calendar contains more.
+
+**Round**: A race's official number in its season, counted over the races that took place. A cancelled race has no round.
+
+**No replay**: The state of a completed race whose source data is too incomplete to play back. The race is listed with the reason and cannot be opened. A race that plays with known faults has a data warning instead.
+_Avoid_: missing race, unavailable race
 
 **Data warning**: A known fault in a race's source data, shown to the viewer alongside the replay. The race stays available; the warning says what may look wrong.
 _Avoid_: disclaimer, broken race

@@ -44,6 +44,18 @@ COMPOUNDS = {
     "WET": 5,
 }
 STATUS_GREEN, STATUS_YELLOW, STATUS_SC, STATUS_RED, STATUS_VSC = 1, 2, 4, 5, 6
+# OpenF1 files the 2026 race at Sepang under Bahrain, whose Grand Prix it was. By session key.
+CORRECTIONS = {11731: {"name": "Bahrain Grand Prix in Malaysia", "country": "Malaysia"}}
+# A position feed that ends before this many seconds covers only the first minutes of a race.
+FIRST_MINUTES = 900
+
+
+class SourceGap(RuntimeError):
+    """The source has too little data for a replay. The reason is one the viewer can show."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 def log(message: str) -> None:
@@ -61,7 +73,10 @@ def seconds_between(value: str, start: datetime) -> float:
 class OpenF1Client:
     """Tiny disk-cached OpenF1 client. The API allows ~3 requests/second."""
 
-    def __init__(self) -> None:
+    def __init__(self, fresh: bool = False) -> None:
+        # A race is retried because its data was bad, so old answers must not be used again.
+        self.fresh = fresh
+        self.fetched: set[Path] = set()
         self.cache = CACHE_DIR / "openf1"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.session = requests.Session()
@@ -72,7 +87,7 @@ class OpenF1Client:
             (path + json.dumps(params, sort_keys=True, default=str)).encode()
         ).hexdigest()[:16]
         cache_file = self.cache / f"{path.strip('/').replace('/', '_')}-{key}.json"
-        if cache_file.exists():
+        if cache_file.exists() and (not self.fresh or cache_file in self.fetched):
             return json.loads(cache_file.read_text())
 
         url = f"{OPENF1}{path}"
@@ -88,9 +103,13 @@ class OpenF1Client:
             if response.status_code >= 500:
                 time.sleep(2 * (attempt + 1))
                 continue
+            # How OpenF1 says that it has no rows; any other 404 is a real error.
+            if response.status_code == 404 and "No results found" in response.text:
+                return []
             response.raise_for_status()
             data = response.json()
             cache_file.write_text(json.dumps(data, separators=(",", ":")))
+            self.fetched.add(cache_file)
             return data
         raise RuntimeError(f"OpenF1 request failed after retries: {url} {params}")
 
@@ -110,6 +129,19 @@ def normalise(value: str) -> str:
 
 def race_id(query: str, year: int) -> str:
     return f"{normalise(query).replace(' ', '-')}-{year}"
+
+
+def race_entry(info: RaceInfo) -> dict[str, Any]:
+    """What the race list says about a race, with or without a replay."""
+    corrected = CORRECTIONS.get(info.session["session_key"], {})
+    return {
+        "id": info.id,
+        "year": info.session["year"],
+        "round": info.round_number,
+        "name": corrected.get("name", info.name),
+        "circuitName": info.session.get("circuit_short_name") or "",
+        "country": corrected.get("country", info.session.get("country_name") or ""),
+    }
 
 
 def pick_race(
@@ -312,7 +344,7 @@ def interpolate_location(
             else (min(after, key=lambda sample: sample[0]) if after else None)
         )
         if anchor is None:
-            raise RuntimeError("Driver has no valid location samples")
+            raise SourceGap("positions-early", "Driver has no valid location samples")
         samples = [anchor]
     ts = np.array([sample[0] for sample in samples])
     xs = np.array([sample[1] for sample in samples])
@@ -949,7 +981,7 @@ def export_race(
 
     start_times = [parse_iso(lap["date_start"]) for lap in laps if lap.get("date_start")]
     if not start_times:
-        raise RuntimeError(f"No lap timings for {info.id}")
+        raise SourceGap("lap-times", f"No lap timings for {info.id}")
     lap_start = min(start_times)
     total_laps = max(
         (lap["lap_number"] for lap in laps if lap.get("lap_duration") is not None),
@@ -963,7 +995,7 @@ def export_race(
         and lap.get("lap_number") == total_laps
     ]
     if not finishers:
-        raise RuntimeError(f"No finishing lap for {info.id}")
+        raise SourceGap("lap-times", f"No finishing lap for {info.id}")
     t_end = min(finishers)
     winner = next((row for row in results if row.get("position") == 1), None)
     winner_duration = winner.get("duration") if winner else None
@@ -989,6 +1021,7 @@ def export_race(
 
     times = np.arange(duration + 1, dtype=float)
     location: dict[int, dict[str, Any]] = {}
+    unreachable = False
     for index, driver in enumerate(driver_numbers, start=1):
         log(f"  location {index:02d}/{len(driver_numbers)}: {codes[driver]}")
         try:
@@ -1002,6 +1035,7 @@ def export_race(
             x, y, z, first, last = interpolate_location(rows, t0, times)
         except (requests.HTTPError, RuntimeError) as reason:
             log(f"  no location for {codes[driver]}: {reason}")
+            unreachable = unreachable or not isinstance(reason, SourceGap)
             dnf[driver] = True
             x = [0] * (duration + 1)
             y = [0] * (duration + 1)
@@ -1012,8 +1046,12 @@ def export_race(
     coverage = max((entry["last"] for entry in location.values()), default=-1.0)
     if coverage < duration - 180:
         # Republishing this would freeze every car before the flag.
-        raise RuntimeError(
-            f"Position feed for {info.id} stops {duration - coverage:.0f}s before the flag"
+        message = f"Position feed for {info.id} stops {duration - coverage:.0f}s before the flag"
+        if unreachable:
+            # OpenF1 did not answer, which says nothing about the data it has.
+            raise RuntimeError(message)
+        raise SourceGap(
+            "positions-early" if coverage < FIRST_MINUTES else "positions-late", message
         )
 
     car_arrays: dict[int, dict[str, list[int | None]] | None] = {}
@@ -1130,12 +1168,7 @@ def export_race(
         driver_payload.append(payload)
 
     meta = {
-        "id": info.id,
-        "year": year,
-        "round": info.round_number,
-        "name": info.name,
-        "circuitName": session.get("circuit_short_name") or "",
-        "country": session.get("country_name") or "",
+        **race_entry(info),
         "totalLaps": total_laps,
         "file": f"{info.id}.json",
     }
@@ -1179,7 +1212,7 @@ def main() -> None:
     parser.add_argument(
         "--missing",
         action="store_true",
-        help="Only export completed races that are not in races.json yet",
+        help="Only export completed races that have no replay yet, with fresh data",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="List the races that would be exported"
@@ -1190,7 +1223,7 @@ def main() -> None:
     CACHE_DIR.mkdir(exist_ok=True)
     (CACHE_DIR / "fastf1").mkdir(exist_ok=True)
     fastf1.Cache.configure(cache_dir=str(CACHE_DIR / "fastf1"))
-    client = OpenF1Client()
+    client = OpenF1Client(fresh=args.missing)
 
     sessions = [
         session
@@ -1246,11 +1279,16 @@ def main() -> None:
     for query in queries:
         try:
             payload = export_race(client, sessions, meetings, query, args.year)
+        except SourceGap as gap:
+            log(f"no replay for {query}: {gap}")
+            entry = race_entry(pick_race(sessions, meetings, query))
+            # A replay from an earlier export is better than none.
+            if not (args.out / f"{entry['id']}.json").exists():
+                races.append({**entry, "noReplay": gap.reason})
+            continue
         except (Exception, SystemExit) as reason:
-            # A failed race stays missing, so the next scheduled run retries it.
-            if not args.missing:
-                raise
-            log(f"skipped {query}: {reason}")
+            # The other races are still written; the exit code tells that this one is missing.
+            log(f"failed {query}: {reason}")
             failures.append(query)
             continue
         race_file = args.out / payload["meta"]["file"]
@@ -1271,13 +1309,17 @@ def main() -> None:
     for race in races:
         merged[race["id"]] = race
     races = sorted(
-        (race for race in merged.values() if (args.out / race["file"]).exists()),
+        (
+            race
+            for race in merged.values()
+            if race.get("noReplay") or (args.out / race["file"]).exists()
+        ),
         key=lambda race: (-race["year"], race["round"]),
     )
     races_path.write_text(json.dumps(races, indent=2) + "\n")
     log(f"\nwrote {races_path} with {len(races)} races")
     if failures:
-        log(f"failed this run, retrying next time: {', '.join(failures)}")
+        raise SystemExit(f"not in the race list, or not updated: {', '.join(failures)}")
 
 
 if __name__ == "__main__":
