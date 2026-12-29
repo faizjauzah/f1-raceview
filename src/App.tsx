@@ -3,9 +3,11 @@ import { ChevronsLeft, ChevronsRight, Loader2 } from 'lucide-react'
 import { EventFeed } from '@/components/EventFeed'
 import { Header } from '@/components/Header'
 import { LapChart } from '@/components/LapChart'
+import type { MapCameraHandle } from '@/components/MapCamera'
 import { PlaybackBar } from '@/components/PlaybackBar'
 import { RaceViewport } from '@/components/RaceViewport'
 import { TimingTower } from '@/components/TimingTower'
+import type { CameraMode } from '@/lib/camera'
 import {
   indexAt,
   loadRace,
@@ -27,7 +29,6 @@ import type {
 } from '@/types'
 import type { RefObject } from 'react'
 
-type CameraMode = 'orbit' | 'top' | 'follow'
 type CentreView = 'track' | 'chart'
 
 const VIEWS: { id: TrackStyle | 'chart'; label: string }[] = [
@@ -79,6 +80,19 @@ const HIGHLIGHT_NAMES: Record<Exclude<FeedItem['kind'], 'overtake'>, string> = {
   penalty: 'Penalty',
   investigation: 'Investigation',
   fastest: 'Fastest lap',
+}
+
+const zoomIn = (camera: MapCameraHandle) => camera.zoom(0.8)
+const zoomOut = (camera: MapCameraHandle) => camera.zoom(1.25)
+
+/** What the keys do in the free and top-down views. Plus shares its key with =, and minus with _. */
+const CAMERA_KEYS: Record<string, (camera: MapCameraHandle, shift: boolean) => void> = {
+  t: (camera, shift) => camera.nextTurn(shift ? -1 : 1),
+  '+': zoomIn,
+  '=': zoomIn,
+  '-': zoomOut,
+  _: zoomOut,
+  home: (camera) => camera.overview(),
 }
 
 const MemoViewport = memo(RaceViewport)
@@ -150,7 +164,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null)
-  const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
+  const [cameraMode, setCameraMode] = useState<CameraMode>('free')
   const [view, setView] = useState<CentreView>('track')
   const [chosenStyle, setChosenStyle] = useState(loadStyle)
   const [scenery, setScenery] = useState<SceneryData | null>(null)
@@ -158,7 +172,8 @@ export default function App() {
   const [highlight, setHighlight] = useState<HighlightEvent | null>(null)
   const [timingOpen, setTimingOpen] = useState(isDesktop)
   const [eventsOpen, setEventsOpen] = useState(isDesktop)
-  const previousCamera = useRef<CameraMode>('orbit')
+  const mapCamera = useRef<MapCameraHandle>(null)
+  const previousCamera = useRef<CameraMode>('free')
   const timingToggleRef = useRef<HTMLButtonElement>(null)
   const eventsToggleRef = useRef<HTMLButtonElement>(null)
 
@@ -277,11 +292,13 @@ export default function App() {
 
   const handleCameraChange = useCallback(
     (mode: CameraMode) => {
+      // The button of the view already on the screen brings back the whole circuit.
+      if (mode === cameraMode && view === 'track') mapCamera.current?.overview()
       if (mode === 'follow' && cameraMode !== 'follow') previousCamera.current = cameraMode
       setCameraMode(mode)
       setView('track')
     },
-    [cameraMode],
+    [cameraMode, view],
   )
 
   const handleViewChange = useCallback((id: TrackStyle | 'chart') => {
@@ -347,6 +364,16 @@ export default function App() {
         return
       }
 
+      // With a modifier these belong to the browser, such as its own zoom.
+      if (view === 'track' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const move = CAMERA_KEYS[event.key.toLowerCase()]
+        if (move && mapCamera.current) {
+          event.preventDefault()
+          move(mapCamera.current, event.shiftKey)
+          return
+        }
+      }
+
       if (
         event.key !== 'ArrowUp' &&
         event.key !== 'ArrowDown' &&
@@ -409,7 +436,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [race, store, selectedDriver, cameraMode, highlight, events, handleSeekEvent, toggleFollow])
+  }, [race, store, selectedDriver, cameraMode, view, highlight, events, handleSeekEvent, toggleFollow])
 
   const status = useMemo(() => (race ? statusAt(race, snapshot.time) : 1), [race, snapshot.time])
   const current = view === 'chart' ? 'chart' : trackStyle
@@ -491,6 +518,7 @@ export default function App() {
               store={store}
               selectedDriver={selectedDriver}
               cameraMode={cameraMode}
+              mapCamera={mapCamera}
               highlight={highlight}
               status={status}
               visible={view === 'track'}

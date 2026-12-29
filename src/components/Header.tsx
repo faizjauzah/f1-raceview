@@ -1,4 +1,4 @@
-import { Crosshair, Map as MapIcon, Orbit, Radio, TriangleAlert } from 'lucide-react'
+import { Crosshair, Hand, Map as MapIcon, Radio, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import {
   Select,
@@ -9,10 +9,9 @@ import {
   SelectTrigger,
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { CameraMode } from '@/lib/camera'
 import { STATUSES } from '@/lib/data'
 import type { RaceMeta } from '@/types'
-
-type CameraMode = 'orbit' | 'top' | 'follow'
 
 type HeaderProps = {
   races: RaceMeta[]
@@ -23,9 +22,9 @@ type HeaderProps = {
   onCameraChange: (mode: CameraMode) => void
 }
 
-const CAMERAS: { id: CameraMode; label: string; icon: typeof Orbit }[] = [
-  { id: 'orbit', label: 'Free orbit', icon: Orbit },
-  { id: 'top', label: 'Top-down map', icon: MapIcon },
+const CAMERAS: { id: CameraMode; label: string; icon: typeof Hand }[] = [
+  { id: 'free', label: 'Free view', icon: Hand },
+  { id: 'top', label: 'Top-down view', icon: MapIcon },
   { id: 'follow', label: 'Follow selected driver', icon: Crosshair },
 ]
 

@@ -6,7 +6,7 @@ import {
   chaseHeading,
   findCrossover,
   makeTransform,
-  orbitPosition,
+  overviewPosition,
   smoothHeights,
   trackReach,
 } from '../../src/lib/scene.ts'
@@ -161,7 +161,7 @@ test('the chase camera does not turn round when the feed steps a car backwards',
   assert.deepEqual(heading(3090, before), before)
 })
 
-test('the orbit view starts with the horizon in the top quarter and every circuit in frame', () => {
+test('the overview has the horizon in the top quarter and every circuit in frame', () => {
   const circuits = readdirSync('public/data')
     .filter((file) => file !== 'races.json')
     .map((file) => {
@@ -171,7 +171,7 @@ test('the orbit view starts with the horizon in the top quarter and every circui
   // Canvas shapes: a tall phone, a phone, a 1440 px and a 1920 px desktop with panels, the shape
   // from which the camera stops moving back, an ultrawide.
   for (const aspect of [0.66, 0.774, 1.029, 1.344, 1.56, 2.2]) {
-    const [, height, back] = orbitPosition(aspect)
+    const [, height, back] = overviewPosition(aspect)
     const half = Math.tan((CAMERA_FOV * Math.PI) / 360)
     // The camera looks at (0, 2, 0). In frame, x and y run from -1 to 1, as in three's projection;
     // done by hand because CI runs these tests without installing packages.

@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ComponentProps, RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Html, OrbitControls } from '@react-three/drei'
-import { Rotate3d } from 'lucide-react'
+import { Html } from '@react-three/drei'
+import { Hand } from 'lucide-react'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
 import { DataWarning } from '@/components/DataWarning'
+import { MapCamera } from '@/components/MapCamera'
+import type { MapCameraHandle } from '@/components/MapCamera'
 import { Scenery } from '@/components/Scenery'
+import type { CameraMode } from '@/lib/camera'
 import {
   formatLapTime,
   formatPenalty,
@@ -25,20 +29,20 @@ import {
   findCrossover,
   GROUND_Y,
   makeTransform,
-  orbitPosition,
+  overviewPosition,
   trackReach,
 } from '@/lib/scene'
 import { layScenery, pitShift } from '@/lib/scenery'
 import type { PitLane } from '@/lib/scenery'
 import type { DriverData, HighlightEvent, RaceData, SceneryData, TrackStyle } from '@/types'
 
-type CameraMode = 'orbit' | 'top' | 'follow'
-
 type RaceViewportProps = {
   race: RaceData
   store: PlaybackStore
   selectedDriver: string | null
   cameraMode: CameraMode
+  /** Moves the camera of the free and top-down views. */
+  mapCamera: RefObject<MapCameraHandle | null>
   highlight: HighlightEvent | null
   status: number
   /** False while another view covers the track: keeps the scene, but stops drawing it. */
@@ -56,6 +60,7 @@ export function RaceViewport({
   store,
   selectedDriver,
   cameraMode,
+  mapCamera,
   highlight,
   status,
   visible,
@@ -81,13 +86,15 @@ export function RaceViewport({
   const lane = (scenic && layout.lane) || null
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const [splash, setSplash] = useState(true)
+  const [turn, setTurn] = useState<string | null>(null)
+  const centre = useMemo(() => samples.map(({ point }) => point), [samples])
 
   return (
     <div
       hidden={!visible}
       role="region"
-      aria-label="3D race track. Space plays or pauses. Arrow up and down change the selected driver. Arrow left and right change the selected event. Enter toggles the follow view."
-      aria-keyshortcuts="Space ArrowUp ArrowDown ArrowLeft ArrowRight Enter"
+      aria-label="3D race track. Space plays or pauses. Arrow up and down change the selected driver. Arrow left and right change the selected event. T goes to the next turn, Shift T to the previous one. Plus and minus zoom. Home shows the whole circuit. Enter toggles the follow view."
+      aria-keyshortcuts="Space ArrowUp ArrowDown ArrowLeft ArrowRight T Shift+T Plus - Home Enter"
       tabIndex={0}
       onPointerDown={(event) => {
         event.currentTarget.focus({ preventScroll: true })
@@ -100,9 +107,11 @@ export function RaceViewport({
       <Canvas
         aria-hidden="true"
         frameloop={visible ? 'always' : 'never'}
-        camera={{ position: orbitPosition(), fov: CAMERA_FOV, near: 0.1, far: 700 }}
+        camera={{ position: overviewPosition(), fov: CAMERA_FOV, near: 0.1, far: 700 }}
         dpr={[1, 2]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
+        // The camera handles every touch, so the browser must not scroll or zoom the page.
+        style={{ touchAction: 'none' }}
       >
         <color attach="background" args={['#09090b']} />
         <Sky />
@@ -115,7 +124,11 @@ export function RaceViewport({
         <Track samples={samples} transform={transform} curtain={!scenic} outline={scenic && cameraMode !== 'follow'} />
         {layout && <Scenery layout={layout} visible={scenic} follow={cameraMode === 'follow'} />}
         <StartFinish track={race.track} transform={transform} narrow={lane !== null} />
-        <CornerLabels track={race.track} transform={transform} />
+        <CornerLabels
+          track={race.track}
+          transform={transform}
+          onClick={cameraMode === 'follow' ? null : (index) => mapCamera.current?.goToTurn(index)}
+        />
         <DriverMarkers
           race={race}
           store={store}
@@ -136,17 +149,21 @@ export function RaceViewport({
           selectedDriver={selectedDriver}
           lane={lane}
         />
-        <OrbitControls
-          makeDefault
-          enableDamping
-          dampingFactor={0.08}
-          minDistance={8}
-          maxDistance={300}
-          maxPolarAngle={Math.PI / 2 - 0.02}
-          enabled={cameraMode !== 'follow'}
+        <MapCamera
+          ref={mapCamera}
+          race={race}
+          transform={transform}
+          centre={centre}
+          mode={cameraMode}
+          highlight={highlight}
+          onTurn={setTurn}
         />
         <DrawnSignal key={race.meta.id} onDrawn={() => onDrawn(race.meta.id)} />
       </Canvas>
+
+      <div role="status" data-testid="turn-status" className="sr-only">
+        {turn && `Turn ${turn} in view.`}
+      </div>
 
       {splash && (
         <div
@@ -155,11 +172,13 @@ export function RaceViewport({
           onAnimationEnd={() => setSplash(false)}
           className="pointer-events-none absolute inset-0 z-50 flex animate-out flex-col items-center justify-center gap-2 bg-zinc-950/60 text-center fade-out-0 fill-mode-forwards delay-2500 duration-700"
         >
-          <Rotate3d className="size-8 text-zinc-300" strokeWidth={1.5} />
-          <div className="text-lg font-medium text-zinc-100">Drag to orbit</div>
+          <Hand className="size-8 text-zinc-300" strokeWidth={1.5} />
+          <div className="text-lg font-medium text-zinc-100">Drag to move</div>
           <div className="text-sm text-zinc-300">
-            <span className="pointer-coarse:hidden">Scroll to zoom</span>
-            <span className="hidden pointer-coarse:inline">Pinch to zoom</span>
+            <span className="pointer-coarse:hidden">Scroll to zoom · right-drag to rotate</span>
+            <span className="hidden pointer-coarse:inline">
+              Pinch to zoom · two fingers to rotate
+            </span>
           </div>
         </div>
       )}
@@ -184,21 +203,29 @@ export function RaceViewport({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-between p-3 sm:p-4">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-between gap-3 p-3 sm:p-4">
         {cameraMode === 'follow' ? (
           <CarTelemetry race={race} selectedDriver={selectedDriver} />
         ) : (
           <div className="rounded border border-zinc-800/60 bg-zinc-950/60 px-3 py-1.5 text-[11px] text-zinc-500 backdrop-blur">
-            <div>Drag to orbit · scroll to zoom</div>
+            <div className="pointer-coarse:hidden">
+              Drag to move · scroll to zoom · right-drag to rotate
+            </div>
+            <div className="hidden pointer-coarse:block">
+              Drag to move · pinch to zoom · two fingers to rotate
+            </div>
+            {race.track.corners.length > 0 && (
+              <div className="mt-1 hidden sm:block">Click a turn or press T to go to it</div>
+            )}
             <div className="mt-1 hidden text-[11px] text-zinc-500 sm:block">
               Space play/pause · ↑↓ driver · ←→ event
             </div>
             <div className="hidden text-[11px] text-zinc-500 sm:block">
-              Enter follows the selected driver
+              Home whole circuit · Enter follows the selected driver
             </div>
           </div>
         )}
-        <div className="flex flex-col items-end gap-1 text-[11px] text-zinc-500">
+        <div className="flex flex-col items-end gap-1 text-right text-[11px] text-zinc-500">
           <div className="hidden sm:block">
             {race.track.corners.length} turns · {race.drivers.length} drivers
           </div>
@@ -560,16 +587,29 @@ function StartFinish({
   )
 }
 
+/**
+ * HTML at a place in the scene. It stays in one container: by default drei moves it to another once
+ * the canvas has its events, and the first label on the page loses its content on the way.
+ */
+function Label(props: Omit<ComponentProps<typeof Html>, 'portal'>) {
+  const canvas = useThree((state) => state.gl.domElement)
+  const portal = useMemo(() => ({ current: canvas.parentElement! }), [canvas])
+  return <Html portal={portal} {...props} />
+}
+
 function CornerLabels({
   track,
   transform,
+  onClick,
 }: {
   track: RaceData['track']
   transform: SceneTransform
+  /** Goes to a turn, by its place in the list of corners; null where turns are only labels. */
+  onClick: ((index: number) => void) | null
 }) {
   return (
     <>
-      {track.corners.map((corner) => {
+      {track.corners.map((corner, index) => {
         const [x, y, z] = transform.point([corner.x, corner.y, corner.z])
         return (
           <group key={corner.n} position={[x, y, z]}>
@@ -577,14 +617,23 @@ function CornerLabels({
               <ringGeometry args={[0.08, 0.14, 16]} />
               <meshBasicMaterial color="#52525b" transparent opacity={0.7} />
             </mesh>
-            <Html position={[0, 0.6, 0]} center zIndexRange={[8, 0]}>
+            <Label position={[0, 0.6, 0]} center zIndexRange={[8, 0]}>
               <span
                 aria-hidden="true"
-                className="pointer-events-none select-none rounded border border-zinc-700/60 bg-zinc-950/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400"
+                data-corner-marker={corner.n}
+                onClick={onClick ? () => onClick(index) : undefined}
+                title={onClick ? `Go to turn ${corner.n}` : undefined}
+                // The invisible edge makes a label easier to hit by touch. A mouse needs none, and the
+                // edge would cover the labels beside it.
+                className={`relative select-none rounded border border-zinc-700/60 bg-zinc-950/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400 pointer-coarse:before:absolute pointer-coarse:before:-inset-2 ${
+                  onClick
+                    ? 'pointer-events-auto cursor-pointer hover:border-zinc-500 hover:text-zinc-100'
+                    : 'pointer-events-none'
+                }`}
               >
                 T{corner.n}
               </span>
-            </Html>
+            </Label>
           </group>
         )
       })}
@@ -669,6 +718,9 @@ function DriverMarkers({
   )
 }
 
+/** Closer to the camera than this, in scene units, a dot keeps its size on the screen. */
+const DOT_REACH = 12
+
 function DriverMarker({
   driver,
   race,
@@ -699,7 +751,7 @@ function DriverMarker({
   const label = useRef<HTMLDivElement>(null)
   const color = `#${driver.color}`
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     if (!group.current) return
     const time = store.time
     const active = time >= driver.first && time <= driver.last
@@ -708,7 +760,9 @@ function DriverMarker({
     if (!active) return
     const car = placeCar(race, driver, time, transform, lane)
     group.current.position.set(car.x, car.y + 0.35, car.z)
-    group.current.scale.setScalar(selected && !follow ? 1.45 : dimmed ? 0.82 : 1)
+    // Up close a dot stops growing, or it would hide the turn.
+    const near = follow ? 1 : Math.min(1, camera.position.distanceTo(group.current.position) / DOT_REACH)
+    group.current.scale.setScalar(near * (selected && !follow ? 1.45 : dimmed ? 0.82 : 1))
   })
 
   return (
@@ -753,7 +807,7 @@ function DriverMarker({
           <meshBasicMaterial color={color} transparent opacity={0.7} depthWrite={false} />
         </mesh>
       )}
-      <Html position={[0, labelOffset ? 0 : 0.95, 0]} center zIndexRange={[20, 0]}>
+      <Label position={[0, labelOffset ? 0 : 0.95, 0]} center zIndexRange={[20, 0]}>
         <div
           ref={label}
           aria-hidden="true"
@@ -765,7 +819,7 @@ function DriverMarker({
         >
           {driver.code}
         </div>
-      </Html>
+      </Label>
     </group>
   )
 }
@@ -779,11 +833,7 @@ const CHASE_DAMPING = 4
 /** A larger step in playback time between two rendered frames is a seek, even at 20×. */
 const SEEK_SECONDS = 5
 
-type OrbitLike = {
-  target: THREE.Vector3
-  update: () => void
-}
-
+/** Chases the followed driver. The other views have their own camera. */
 function CameraRig({
   race,
   store,
@@ -800,7 +850,8 @@ function CameraRig({
   lane: PitLane | null
 }) {
   const camera = useThree((state) => state.camera)
-  const controls = useThree((state) => state.controls) as OrbitLike | null
+  /** The point the chase camera looks at. */
+  const focus = useRef(new THREE.Vector3())
   const chase = useRef<{
     driver: DriverData
     time: number
@@ -808,25 +859,11 @@ function CameraRig({
     heading: Heading
   } | null>(null)
 
-  useEffect(() => {
-    if (!controls) return
-    if (cameraMode === 'top') {
-      camera.position.set(0, 180, 0.01)
-      controls.target.set(0, 1.5, 0)
-      controls.update()
-    } else if (cameraMode === 'orbit') {
-      camera.position.set(...orbitPosition((camera as THREE.PerspectiveCamera).aspect))
-      controls.target.set(0, 2, 0)
-      controls.update()
-    }
-  }, [cameraMode, camera, controls])
-
   useFrame((_, delta) => {
     if (cameraMode !== 'follow') {
       chase.current = null
       return
     }
-    if (!controls) return
     const index = Math.max(
       0,
       Math.min(race.time.count - 1, Math.floor(store.time / race.time.step)),
@@ -853,7 +890,11 @@ function CameraRig({
       // Travel with the car, so the smoothing below only swings the camera and never trails behind.
       const travelled = car.clone().sub(previous.car)
       camera.position.add(travelled)
-      controls.target.add(travelled)
+      focus.current.add(travelled)
+    }
+    if (!chase.current) {
+      // Starts from what the last view looked at, so the camera swings to the car.
+      camera.getWorldDirection(focus.current).multiplyScalar(CHASE_DISTANCE).add(camera.position)
     }
     chase.current = { driver, time, car, heading }
 
@@ -868,9 +909,8 @@ function CameraRig({
     desired.y = Math.max(car.y, desired.y) + CHASE_HEIGHT
     const swing = 1 - Math.exp(-CHASE_DAMPING * delta)
     camera.position.lerp(desired, swing)
-    controls.target.lerp(onTrack(CHASE_LOOK_AHEAD), swing)
-    // Not controls.update(): its distance and angle limits are for the orbit view.
-    camera.lookAt(controls.target)
+    focus.current.lerp(onTrack(CHASE_LOOK_AHEAD), swing)
+    camera.lookAt(focus.current)
   })
 
   return null
@@ -945,14 +985,14 @@ function EventBeacon({
         <cylinderGeometry args={[0.035, 0.035, 4.8, 8]} />
         <meshBasicMaterial color="#f59e0b" transparent opacity={0.25} depthWrite={false} />
       </mesh>
-      <Html position={[0, 2.2, 0]} center zIndexRange={[30, 0]}>
+      <Label position={[0, 2.2, 0]} center zIndexRange={[30, 0]}>
         <div
           aria-hidden="true"
           className="pointer-events-none select-none whitespace-nowrap rounded border border-amber-500/40 bg-zinc-950/90 px-2 py-0.5 text-[9px] font-medium tracking-wide text-amber-300 backdrop-blur"
         >
           {label}
         </div>
-      </Html>
+      </Label>
     </group>
   )
 }
