@@ -1,14 +1,24 @@
-export type RaceMeta = {
+type RaceEntry = {
   id: string
   year: number
   round: number
   name: string
   circuitName: string
   country: string
+}
+
+export type RaceMeta = RaceEntry & {
   totalLaps: number
   file: string
   warnings?: DataWarning[]
+  noReplay?: undefined
 }
+
+/** Why a completed race has no replay. */
+export type NoReplayReason = 'positions-early' | 'positions-late' | 'lap-times'
+
+/** A race in the list: one with a replay, or one with the reason it has none. */
+export type ListedRace = RaceMeta | (RaceEntry & { noReplay: NoReplayReason })
 
 export type DataWarning = 'track-shape' | 'car-positions'
 

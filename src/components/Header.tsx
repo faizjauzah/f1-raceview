@@ -10,11 +10,11 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { CameraMode } from '@/lib/camera'
-import { STATUSES } from '@/lib/data'
-import type { RaceMeta } from '@/types'
+import { NO_REPLAY_REASONS, STATUSES } from '@/lib/data'
+import type { ListedRace } from '@/types'
 
 type HeaderProps = {
-  races: RaceMeta[]
+  races: ListedRace[]
   raceId: string
   status: number
   cameraMode: CameraMode
@@ -38,7 +38,7 @@ export function Header({
 }: HeaderProps) {
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const selectedRace = races.find((race) => race.id === raceId)
-  const seasons = new Map<number, RaceMeta[]>()
+  const seasons = new Map<number, ListedRace[]>()
   for (const race of [...races].sort((a, b) => b.year - a.year || b.round - a.round)) {
     const season = seasons.get(race.year) ?? []
     season.push(race)
@@ -89,10 +89,20 @@ export function Header({
                 <SelectItem
                   key={race.id}
                   value={race.id}
+                  disabled={Boolean(race.noReplay)}
                   className="min-h-11 py-2.5 pl-3 text-sm sm:min-h-0 sm:py-1 sm:pl-1.5 sm:text-xs"
                 >
-                  {race.year} · {race.name}
-                  {race.warnings?.length ? (
+                  {race.noReplay ? (
+                    <span className="whitespace-normal">
+                      {race.year} · {race.name}
+                      <span className="block text-[11px] leading-snug">
+                        No replay: {NO_REPLAY_REASONS[race.noReplay]}
+                      </span>
+                    </span>
+                  ) : (
+                    `${race.year} · ${race.name}`
+                  )}
+                  {!race.noReplay && race.warnings?.length ? (
                     <>
                       <TriangleAlert aria-hidden className="size-3 self-center text-amber-400" />
                       <span className="sr-only">(data warning)</span>

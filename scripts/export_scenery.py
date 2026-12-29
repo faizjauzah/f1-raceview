@@ -475,7 +475,9 @@ def main() -> None:
         usable = [
             race
             for race in races
-            if race["circuitName"] == name and "track-shape" not in race.get("warnings", [])
+            if race["circuitName"] == name
+            and not race.get("noReplay")
+            and "track-shape" not in race.get("warnings", [])
         ]
         try:
             if not usable:

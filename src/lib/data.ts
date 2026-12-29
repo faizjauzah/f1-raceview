@@ -1,6 +1,8 @@
 import type {
   DriverData,
   FeedItem,
+  ListedRace,
+  NoReplayReason,
   RaceData,
   RaceMeta,
   Retirement,
@@ -14,7 +16,13 @@ const sceneryCache = new Map<string, Promise<SceneryData | null>>()
 /** The circuits that have scenery. */
 let sceneryIndex: Promise<string[]> | undefined
 
-export async function loadRaces(): Promise<RaceMeta[]> {
+export const NO_REPLAY_REASONS: Record<NoReplayReason, string> = {
+  'positions-early': 'the source has no car positions after the first minutes',
+  'positions-late': 'the source has no car positions up to the finish',
+  'lap-times': 'the source has no lap times for the whole race',
+}
+
+export async function loadRaces(): Promise<ListedRace[]> {
   const response = await fetch(`${BASE}data/races.json`)
   if (!response.ok) throw new Error(`Could not load races.json (${response.status})`)
   return response.json()

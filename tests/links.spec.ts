@@ -37,6 +37,18 @@ test('a link with bad values falls back to the defaults without an error', async
   expect(errors).toEqual([])
 })
 
+test('a link to a race without a replay opens the latest race and says why', async ({ page }) => {
+  await page.goto('/?race=monte-carlo-2026&t=1834&driver=VER')
+  const notice = page.getByText('Monaco Grand Prix 2026 has no replay')
+  await expect(notice).toBeVisible()
+  await expect(racePicker(page)).toContainText('2026 · Abu Dhabi Grand Prix')
+  await expect(timeline(page)).toHaveValue('0')
+  await expect(status(page)).toContainText('No driver selected')
+
+  await page.getByRole('button', { name: 'Dismiss notice' }).click()
+  await expect(notice).toHaveCount(0)
+})
+
 test('the address bar follows the race and driver without adding history', async ({ page }) => {
   await page.goto('/?race=austin-2025&t=1834&driver=VER')
   await expect(page).toHaveURL('/?race=austin-2025&driver=VER')

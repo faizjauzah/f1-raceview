@@ -296,6 +296,15 @@ test('warns about faulty race data and lets the viewer dismiss it', async ({ pag
   await expect(page.getByText('Data warning', { exact: true })).toHaveCount(0)
 })
 
+test('lists a race without a replay with the reason, but does not open it', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('[aria-label="Select race"]').click()
+  const monaco = page.getByRole('option', { name: /2026 · Monaco Grand Prix/ })
+  await monaco.scrollIntoViewIfNeeded()
+  await expect(monaco).toContainText('No replay: the source has no car positions after the first minutes')
+  await expect(monaco).toHaveAttribute('aria-disabled', 'true')
+})
+
 test('shows outstanding penalties and the fastest lap in the timing tower', async ({ page }) => {
   await page.goto('/')
   await selectRace(page, /2026 · United States Grand Prix/)

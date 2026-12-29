@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { findCrossover, makeTransform } from '../../src/lib/scene.ts'
 import { acrossTrack, barrierPieces, LANE_WIDTH, layScenery, makeLand, nearestPoint, pitShift } from '../../src/lib/scenery.ts'
-import type { RaceData, RaceMeta, SceneryData } from '../../src/types.ts'
+import type { ListedRace, RaceData, RaceMeta, SceneryData } from '../../src/types.ts'
 
 const read = (file: string) => JSON.parse(readFileSync(`public/${file}`, 'utf8'))
 const EMPTY: SceneryData = { street: false, pit: null, gravel: [], stands: [], buildings: [], trees: [] }
@@ -11,8 +11,8 @@ const EMPTY: SceneryData = { street: false, pit: null, gravel: [], stands: [], b
 /** The newest race of every circuit, with its centre line at 900 even steps, as the viewer has it. */
 const circuits = (() => {
   const newest = new Map<string, RaceMeta>()
-  for (const race of read('data/races.json') as RaceMeta[]) {
-    if (race.warnings?.includes('track-shape')) continue
+  for (const race of read('data/races.json') as ListedRace[]) {
+    if (race.noReplay || race.warnings?.includes('track-shape')) continue
     const known = newest.get(race.circuitName)
     if (!known || known.year < race.year) newest.set(race.circuitName, race)
   }

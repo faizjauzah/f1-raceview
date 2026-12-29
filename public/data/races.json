@@ -50,6 +50,15 @@
     "file": "montreal-2026.json"
   },
   {
+    "id": "monte-carlo-2026",
+    "year": 2026,
+    "round": 6,
+    "name": "Monaco Grand Prix",
+    "circuitName": "Monte Carlo",
+    "country": "Monaco",
+    "noReplay": "positions-early"
+  },
+  {
     "id": "catalunya-2026",
     "year": 2026,
     "round": 7,
@@ -147,9 +156,9 @@
     "id": "kuala-lumpur-2026",
     "year": 2026,
     "round": 16,
-    "name": "Bahrain Grand Prix",
+    "name": "Bahrain Grand Prix in Malaysia",
     "circuitName": "Kuala Lumpur",
-    "country": "Bahrain",
+    "country": "Malaysia",
     "totalLaps": 55,
     "file": "kuala-lumpur-2026.json"
   },
