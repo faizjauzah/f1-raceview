@@ -114,11 +114,11 @@ export function makeTransform(track: RaceData['track']): SceneTransform {
 /** Vertical field of view of the camera, in degrees. */
 export const CAMERA_FOV = 42
 /** Canvas aspect from which the widest circuit fits; a narrower canvas needs more distance. */
-const ORBIT_ASPECT = 1.56
+const OVERVIEW_ASPECT = 1.56
 
-/** Where the orbit view starts: about 15° above the ground, so the horizon shows. */
-export function orbitPosition(aspect = ORBIT_ASPECT): [number, number, number] {
-  const back = Math.max(1, ORBIT_ASPECT / aspect)
+/** Where the free view's overview is seen from: about 15° above the ground, so the horizon shows. */
+export function overviewPosition(aspect = OVERVIEW_ASPECT): [number, number, number] {
+  const back = Math.max(1, OVERVIEW_ASPECT / aspect)
   return [0, 34 * back, 125 * back]
 }
 

@@ -18,12 +18,12 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
   expect(track?.height ?? 0).toBeGreaterThan(150)
 
   // Camera presets are available on phones too.
-  const topDown = page.getByRole('button', { name: 'Top-down map' })
+  const topDown = page.getByRole('button', { name: 'Top-down view' })
   await expect(topDown).toBeVisible()
   await topDown.click()
   await expect(topDown).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Free orbit' }).click()
-  await expect(page.getByRole('button', { name: 'Free orbit' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'Free view' }).click()
+  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
@@ -87,7 +87,7 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
     'true',
   )
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: 'Free orbit' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
@@ -102,7 +102,7 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
     'true',
   )
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: 'Free orbit' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )

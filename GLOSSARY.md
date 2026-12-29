@@ -42,6 +42,20 @@ _Avoid_: position chart
 **Places gained**: The recent change in a driver's race position. It counts places, never time.
 _Avoid_: delta
 
+## Camera
+
+**Free view**: The camera the viewer moves over the circuit like over a map: move, turn, tilt, and zoom.
+_Avoid_: orbit view, free orbit
+
+**Top-down view**: The camera that looks straight down on the circuit. The viewer can move, turn, and zoom it, but never tilt it.
+_Avoid_: map view, 2D view
+
+**Follow view**: The camera that chases the followed driver. The viewer does not move it.
+_Avoid_: chase view, onboard
+
+**Overview**: The place of the camera from which the whole circuit shows, in the free view or the top-down view. Every race starts there.
+_Avoid_: default view, reset, home
+
 ## Telemetry
 
 **Car telemetry**: The followed driver's one-second engine and control samples: car speed, gear, throttle, brake, and DRS state.
@@ -84,7 +98,7 @@ _Avoid_: crash, breakdown
 
 ## Geometry
 
-**Corner marker**: A numbered point supplied by the circuit metadata, used to label turns and to locate an overtake.
+**Corner marker**: A numbered point supplied by the circuit metadata, used to label turns, to locate an overtake, and to bring a turn into view. A circuit whose metadata has no corners has none.
 
 **Sector straight**: A location label used when an overtake is not close enough to a corner marker. The sector is an approximation from thirds of the lap, not the official timing sector.
 

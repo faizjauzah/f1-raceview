@@ -13,7 +13,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Three-column desktop layout: live timing on the left, 3D track in the centre, events on the right; both sidebars stay visible and each collapses to a narrow rail.
 - Phones use a bottom accordion: the track fills the screen, the timer and event headers dock above the playback bar, and only one panel expands at a time. The playback bar puts the timeline above every button.
 - A **Scenic | Simple | Lap chart** switch above the centre view. **Simple** shows the bare track; the browser remembers the choice between the two. The lap chart draws each driver's race position at the end of every lap completed so far, in team colours with a dashed line for a team's second driver. Click a line to select its driver, or a lap number (every fifth lap, or every tenth on a narrow screen) to seek to the leader's start of that lap. Click a selected line again to clear it. A camera button returns to the track.
-- Free-orbit, top-down, and selected-driver follow cameras; drag the track to rotate and scroll or pinch to zoom. A short splash over the track says so on each page load.
+- Free, top-down, and selected-driver follow cameras. The free and top-down views work like a map: drag to move the track, scroll or pinch to zoom in on the place under the cursor or fingers, and right-drag, Ctrl- or Shift-drag, or drag two fingers to turn. Click a turn marker to go to that turn, and click the active camera button to see the whole circuit again. Selecting an event moves the camera only when its place is out of view. A short splash over the track shows the controls on each page load.
 - Follow mode shows a compact car-telemetry panel with speed, gear, throttle, brake, DRS, lap, tyre, and pit count for the followed car.
 - Live classification tower with the interval to the car ahead or the gap to the leader, position changes, team colours, tyre compound, pit count, and lap. Intervals under one second are highlighted.
 - Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
@@ -43,6 +43,9 @@ Race JSON is committed in `public/data/`, so no Python step is needed to run the
 - **↑ / ↓** — previous or next driver in the running order. Inside the timing tower the focus moves with the selection.
 - **← / →** — previous or next overtake, pit, or retirement event. The replay seeks to 15 seconds before an overtake, or three seconds before a pit stop or retirement, and focuses the event card in the right sidebar.
 - **Enter** — activate the focused button, tab, or link. Anywhere else (the 3D viewport, page background, or the main region) it toggles the follow view: follow the selected driver (or the leader if none is selected), then press Enter again to return to the previous camera.
+- **T / Shift+T** — go to the next or previous turn, in the free and top-down views. A circuit without turn markers (Kuala Lumpur, Madring) has none to go to.
+- **+ / −** — zoom in or out, in the free and top-down views.
+- **Home** — show the whole circuit again, in the free and top-down views.
 - **Escape** — clear the selected driver and pinned event.
 - **Sidebar collapse** — Tab to the collapse button in a sidebar header and press Enter; Tab to the rail button and press Enter to reopen it.
 - **Tab** — move through the skip link, race selector, camera presets, view switch, 3D viewport (or the lap chart's drivers and lap numbers), timing tower, event feed, and playback controls.
@@ -100,9 +103,9 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges, side-by-side sections, the orbit view's framing, the chase camera's direction, and scenery that stays off the road and out of the pit lane on every circuit. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs, and how the scenery is matched to the map. Both run in the **Unit tests** workflow on every pull request and push to `main`.
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, track smoothing, bridges, side-by-side sections, the overview's framing, the map camera's drags, zooms and limits, the chase camera's direction, and scenery that stays off the road and out of the pit lane on every circuit. The Python tests cover overtake events, pit windows, pit durations, data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs, and how the scenery is matched to the map. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
-`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, follow telemetry, event seeking, the scenery, its loading screen, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
+`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, dragging, pinching and zooming the track, going to a turn, follow telemetry, event seeking, the scenery, its loading screen, the lap chart, shareable links, race switching, responsive layout, and fails on console or page errors.
 
 ## Deploy to GitHub Pages
 
@@ -116,6 +119,7 @@ npm run test:e2e
 
 - **Playback store**: a single requestAnimationFrame clock publishes a React snapshot at 20 Hz for the UI; the 3D scene reads the mutable clock directly and interpolates each driver's one-second keyframes, so the Canvas does not re-render at 60 Hz.
 - **Position and events**: the exporter uses the official position feed, pairs one-place gains with the displaced driver, and filters pit windows, non-green status, lapped traffic, and duplicates. Corners come from FastF1's circuit metadata.
+- **Map camera**: `src/lib/camera.ts` holds the geometry of the free and top-down views as plain functions without three.js, so Node can test it; `MapCamera.tsx` connects it to the pointer, wheel and keys. three's own orbit controls are not used: at a low tilt their zoom does not stay on the place under the cursor.
 - **Static data**: no API is called at runtime. The selected race JSON is lazy-loaded; with a full-season catalogue, other races are not prefetched.
 
 Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in [GLOSSARY.md](GLOSSARY.md).

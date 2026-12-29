@@ -78,8 +78,8 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
   await expect(page.getByRole('button', { name: 'Pause replay' })).toBeVisible()
   await page.getByRole('button', { name: 'Pause replay' }).click()
 
-  await page.getByRole('button', { name: 'Top-down map' }).click()
-  await page.getByRole('button', { name: 'Free orbit' }).click()
+  await page.getByRole('button', { name: 'Top-down view' }).click()
+  await page.getByRole('button', { name: 'Free view' }).click()
 
   const firstEvent = page.locator('button').filter({ hasText: / passed / }).first()
   await expect(firstEvent).toBeVisible()
@@ -121,7 +121,7 @@ test('loads, plays, and seeks to an event without runtime errors', async ({ page
   await expect(page.getByTestId('car-gear')).toHaveText(/^(\d|N)$/)
   await page.screenshot({ path: 'test-results/follow-telemetry.png', fullPage: true })
   await page.waitForTimeout(400)
-  await page.getByRole('button', { name: 'Free orbit' }).click()
+  await page.getByRole('button', { name: 'Free view' }).click()
   await expect(page.getByTestId('car-telemetry')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Collapse live timing' }).click()
@@ -329,8 +329,8 @@ test('clicking a driver starts and stops follow', async ({ page }) => {
 
   const status = page.getByTestId('a11y-status')
   const follow = page.getByRole('button', { name: 'Follow selected driver' })
-  const orbit = page.getByRole('button', { name: 'Free orbit' })
-  const top = page.getByRole('button', { name: 'Top-down map' })
+  const free = page.getByRole('button', { name: 'Free view' })
+  const top = page.getByRole('button', { name: 'Top-down view' })
   const timing = page.getByRole('complementary', { name: 'Live timing' })
   const row = (code: string) => timing.getByRole('button', { name: new RegExp(code) }).first()
 
@@ -344,7 +344,7 @@ test('clicking a driver starts and stops follow', async ({ page }) => {
 
   await row('LEC').click()
   await expect(status).toContainText('No driver selected')
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
 
   // A driver marker does the same, and follow returns to the view it was entered from.
   await top.click()
@@ -363,7 +363,7 @@ test('arrows and events change the selection only; Escape leaves follow', async 
 
   const status = page.getByTestId('a11y-status')
   const follow = page.getByRole('button', { name: 'Follow selected driver' })
-  const orbit = page.getByRole('button', { name: 'Free orbit' })
+  const free = page.getByRole('button', { name: 'Free view' })
   const viewport = page.getByRole('region', { name: /3D race track/ })
   const timing = page.getByRole('complementary', { name: 'Live timing' })
   const row = (code: string) => timing.getByRole('button', { name: new RegExp(code) }).first()
@@ -373,16 +373,16 @@ test('arrows and events change the selection only; Escape leaves follow', async 
   await viewport.focus()
   await page.keyboard.press('ArrowDown')
   await expect(status).toContainText('Driver VER selected')
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
 
   await row('VER').focus()
   await page.keyboard.press('ArrowDown')
   await expect(status).toContainText('Driver LEC selected')
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
 
   await event.click()
   await expect(status).toContainText(`Driver ${passer} selected`)
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
 
   // Clicking a driver who is selected but not followed starts follow.
   await row(passer).click()
@@ -403,17 +403,17 @@ test('arrows and events change the selection only; Escape leaves follow', async 
 
   await page.keyboard.press('Escape')
   await expect(status).toContainText('No driver selected')
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
 
   // Enter and the header button still work with no driver selected (the leader is followed).
   await page.keyboard.press('Enter')
   await expect(follow).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Enter')
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
   await follow.click()
   await expect(follow).toHaveAttribute('aria-pressed', 'true')
-  await orbit.click()
-  await expect(orbit).toHaveAttribute('aria-pressed', 'true')
+  await free.click()
+  await expect(free).toHaveAttribute('aria-pressed', 'true')
 })
 
 for (const [name, viewport] of [
@@ -500,7 +500,7 @@ test('clearing the followed driver in the lap chart leaves follow', async ({ pag
   await page.getByRole('button', { name: 'Lap chart' }).click()
   await page.getByRole('region', { name: 'Lap chart' }).getByRole('button', { name: /^VER/ }).click()
   await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
-  await expect(page.getByRole('button', { name: 'Free orbit' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
@@ -604,7 +604,7 @@ test.describe('scenery', () => {
     await page.getByRole('button', { name: 'Play replay' }).click()
     await expect(page.getByTestId('car-speed')).toHaveText('0')
     await page.screenshot({ path: 'test-results/scenic-pit-stop.png' })
-    await page.getByRole('button', { name: 'Top-down map' }).click()
+    await page.getByRole('button', { name: 'Top-down view' }).click()
     await expect(page.getByTestId('car-telemetry')).toHaveCount(0)
     expect(errors).toEqual([])
   })
