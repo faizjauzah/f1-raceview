@@ -1,16 +1,9 @@
-import { Crosshair, Hand, Map as MapIcon, Radio, TriangleAlert } from 'lucide-react'
+import { Crosshair, Hand, Map as MapIcon, Radio } from 'lucide-react'
+import { RacePicker } from '@/components/RacePicker'
 import { Badge } from '@/components/ui/badge'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-} from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { CameraMode } from '@/lib/camera'
-import { NO_REPLAY_REASONS, STATUSES } from '@/lib/data'
+import { STATUSES } from '@/lib/data'
 import type { ListedRace } from '@/types'
 
 type HeaderProps = {
@@ -37,13 +30,6 @@ export function Header({
   onCameraChange,
 }: HeaderProps) {
   const statusMeta = STATUSES[status] ?? STATUSES[1]
-  const selectedRace = races.find((race) => race.id === raceId)
-  const seasons = new Map<number, ListedRace[]>()
-  for (const race of [...races].sort((a, b) => b.year - a.year || b.round - a.round)) {
-    const season = seasons.get(race.year) ?? []
-    season.push(race)
-    seasons.set(race.year, season)
-  }
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:gap-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -67,53 +53,7 @@ export function Header({
 
       <div className="mx-1 hidden h-6 w-px bg-zinc-800 sm:block" />
 
-      <Select
-        value={raceId}
-        onValueChange={(value) => {
-          if (value) onRaceChange(value)
-        }}
-      >
-        <SelectTrigger
-          className="h-8 w-[124px] border-zinc-800 bg-zinc-950 text-xs sm:w-[250px]"
-          aria-label="Select race"
-        >
-          <span className="truncate">
-            {selectedRace ? `${selectedRace.year} · ${selectedRace.name}` : 'Select race'}
-          </span>
-        </SelectTrigger>
-        <SelectContent className="w-[calc(100vw-1rem)] sm:w-(--anchor-width)">
-          {[...seasons.entries()].map(([year, items]) => (
-            <SelectGroup key={year}>
-              <SelectLabel className="px-3 sm:px-1.5">{year}</SelectLabel>
-              {items.map((race) => (
-                <SelectItem
-                  key={race.id}
-                  value={race.id}
-                  disabled={Boolean(race.noReplay)}
-                  className="min-h-11 py-2.5 pl-3 text-sm sm:min-h-0 sm:py-1 sm:pl-1.5 sm:text-xs"
-                >
-                  {race.noReplay ? (
-                    <span className="whitespace-normal">
-                      {race.year} · {race.name}
-                      <span className="block text-[11px] leading-snug">
-                        No replay: {NO_REPLAY_REASONS[race.noReplay]}
-                      </span>
-                    </span>
-                  ) : (
-                    `${race.year} · ${race.name}`
-                  )}
-                  {!race.noReplay && race.warnings?.length ? (
-                    <>
-                      <TriangleAlert aria-hidden className="size-3 self-center text-amber-400" />
-                      <span className="sr-only">(data warning)</span>
-                    </>
-                  ) : null}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          ))}
-        </SelectContent>
-      </Select>
+      <RacePicker races={races} raceId={raceId} onRaceChange={onRaceChange} />
 
       <div className="ml-auto flex items-center gap-2">
         <Badge

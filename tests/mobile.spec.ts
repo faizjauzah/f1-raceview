@@ -30,7 +30,7 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
 
   // The race dropdown must stay wide enough to read full race names and be touch friendly.
   await page.locator('[aria-label="Select race"]').click()
-  const racePopup = page.locator('[data-slot="select-content"]')
+  const racePopup = page.locator('[data-slot="race-popup"]')
   await expect(racePopup).toBeVisible()
   expect((await racePopup.boundingBox())!.width).toBeGreaterThan(340)
   const raceOption = page.getByRole('option', { name: /2025 · Australian Grand Prix/ })
@@ -109,4 +109,26 @@ test('mobile layout docks collapsible panels above the playback bar', async ({ p
 
   await page.waitForTimeout(500)
   await page.screenshot({ path: 'test-results/mobile.png', fullPage: true })
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('the race list opens without the keyboard, and the search works once tapped', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('combobox', { name: 'Select race' }).tap()
+    const search = page.getByRole('combobox', { name: 'Search races' })
+    await expect(search).toBeVisible()
+    await expect(search).not.toBeFocused()
+
+    await search.tap()
+    await expect(search).toBeFocused()
+    await page.keyboard.type('sepang')
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await page.getByRole('option').tap()
+    await expect(page.getByRole('combobox', { name: 'Select race' })).toContainText(
+      '2026 · Bahrain Grand Prix in Malaysia',
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
 })

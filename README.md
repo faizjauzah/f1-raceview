@@ -22,7 +22,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
 - Full keyboard control: Space play/pause, arrow-key driver and event navigation, focus-visible rings, a skip link, and live status announcements.
-- Every race of the 2025 and 2026 seasons, plus Bahrain, Monaco, and Spa from 2024, in one season-grouped selector. A race whose source data is too incomplete to play back is listed with the reason.
+- Every race of the 2025 and 2026 seasons, plus Bahrain, Monaco, and Spa from 2024, in one season-grouped selector. A race whose source data is too incomplete to play back is listed with the reason. The search field in the selector finds a race by name, circuit, city, country, year, or round, such as `monza 2025`, `sao paulo`, `COTA`, or `2026 round 6`.
 
 ## Stack
 
