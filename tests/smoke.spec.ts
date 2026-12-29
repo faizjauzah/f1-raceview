@@ -1,9 +1,17 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-async function selectRace(page: Page, name: RegExp) {
+async function pickRace(page: Page, name: RegExp) {
   await page.locator('[aria-label="Select race"]').click()
   await page.getByRole('option', { name }).click()
+}
+
+/** Picks a race and waits until it is on the screen. */
+async function selectRace(page: Page, name: RegExp) {
+  await pickRace(page, name)
+  // The closing list still names every circuit, and the race before it stays until the new one loads.
+  await expect(page.locator('[data-slot="race-popup"]')).toHaveCount(0)
+  await expect(page.getByTestId('loading')).toHaveCount(0)
 }
 
 async function seek(page: Page, seconds: number) {
@@ -587,7 +595,7 @@ test.describe('scenery', () => {
     await expect(loading).toHaveCount(0)
 
     const race = page.waitForResponse('**/data/suzuka-2025.json')
-    await selectRace(page, /2025 · Japanese Grand Prix/)
+    await pickRace(page, /2025 · Japanese Grand Prix/)
     await (await race).finished()
     await expect(loading).toContainText('Japanese Grand Prix')
     await page.waitForTimeout(500)
