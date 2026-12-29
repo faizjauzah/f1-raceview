@@ -29,8 +29,9 @@ export const FLAT = 0.001
 const MAX_POLAR = Math.PI / 2 - 0.02
 /** How far past the outermost track the middle of the view can go. */
 const MARGIN = 10
-/** The least height of the camera above the track surface. */
+/** The height above the track surface that the camera keeps, and the least it has on the way. */
 const CLEARANCE = 0.6
+const LEAST_CLEARANCE = 0.2
 /** Towards the horizon a pixel covers ever more ground; past this slope a drag stops speeding up. */
 const MIN_SLOPE = 0.25
 const TAN = Math.tan((CAMERA_FOV * Math.PI) / 360)
@@ -241,21 +242,26 @@ export function dragGround(
   }
 }
 
-export function turnBy(pose: Pose, azimuth: number, polar: number): Pose {
-  return {
+/**
+ * Turns and tilts the view. Where a hill is in the way the tilt stays changed, because a view that
+ * tilts back behind every hill sways while it turns.
+ */
+export function turnBy(pose: Pose, azimuth: number, polar: number, surface: Surface): Pose {
+  const turned = {
     ...pose,
     azimuth: pose.azimuth + azimuth,
     polar: clamp(pose.polar + polar, FLAT, MAX_POLAR),
   }
+  return clearGround(turned, surface)
 }
 
 /** Tilts the view down where the camera would be under the ground, or in a hill. */
-export function clearGround(pose: Pose, surface: Surface): Pose {
+export function clearGround(pose: Pose, surface: Surface, clearance = CLEARANCE): Pose {
   let clear = pose
   // Tilting also moves the camera, over ground of another height.
   for (let step = 0; step < 4; step += 1) {
     const eye = eyeOf(clear)
-    const floor = surface(eye.x, eye.z) + CLEARANCE
+    const floor = surface(eye.x, eye.z) + clearance
     if (eye.y >= floor) break
     const rise = clamp((floor - clear.target.y) / clear.distance, -1, 1)
     clear = { ...clear, polar: Math.max(FLAT, Math.acos(rise)) }
@@ -265,10 +271,10 @@ export function clearGround(pose: Pose, surface: Surface): Pose {
 
 /**
  * Part of the way from one pose to another, turning the short way round. Place and distance move
- * in step, so a zoom keeps its anchor in place on the way too.
+ * in step, so a zoom keeps its anchor in place on the way too. The angles can take their own share.
  */
-export function between(from: Pose, to: Pose, share: number): Pose {
-  const mix = (a: number, b: number) => a + (b - a) * share
+export function between(from: Pose, to: Pose, share: number, turned = share): Pose {
+  const mix = (a: number, b: number, part = share) => a + (b - a) * part
   const turns = Math.round((to.azimuth - from.azimuth) / (Math.PI * 2)) * Math.PI * 2
   return {
     target: {
@@ -277,9 +283,24 @@ export function between(from: Pose, to: Pose, share: number): Pose {
       z: mix(from.target.z, to.target.z),
     },
     distance: mix(from.distance, to.distance),
-    azimuth: mix(from.azimuth + turns, to.azimuth),
-    polar: mix(from.polar, to.polar),
+    azimuth: mix(from.azimuth + turns, to.azimuth, turned),
+    polar: mix(from.polar, to.polar, turned),
   }
+}
+
+/**
+ * One frame of the way to a goal. A goal in a hill tilts the view gradually; the camera itself is
+ * only held back where it would touch the ground first.
+ */
+export function approach(
+  pose: Pose,
+  goal: Pose,
+  share: number,
+  turned: number,
+  surface: Surface,
+): Pose {
+  const next = between(pose, clearGround(goal, surface), share, turned)
+  return clearGround(next, surface, LEAST_CLEARANCE)
 }
 
 /** Metres of track to show around a turn, so its entry and exit are in view. */

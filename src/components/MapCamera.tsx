@@ -3,8 +3,7 @@ import type { Ref } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
-  between,
-  clearGround,
+  approach,
   dragGround,
   eyeOf,
   FLAT,
@@ -37,6 +36,10 @@ export type MapCameraHandle = {
 /** How fast the camera catches up, per second: right behind a hand, or in a glide under a second. */
 const HAND_PACE = 20
 const GLIDE_PACE = 6
+/** Turning is always this soft: it hides the jitter of a hand and runs on a little after it. */
+const TURN_PACE = 6
+/** Pixels two fingers move apart or together before they zoom; less is tremble while turning. */
+const PINCH_START = 12
 /** Pixels a pointer moves before a press is a drag, so a shaky click stays a click. */
 const DRAG_START = 4
 /** An event nearer to the edge of the view than this counts as out of view. */
@@ -186,6 +189,9 @@ export function MapCamera({
     let dragging = false
     let pressed = { x: 0, y: 0 }
     let turning = false
+    let pinching = false
+    /** How far apart the two fingers were when the second one came down. */
+    let grip = 0
 
     const place = ({ x, y }: { x: number; y: number }): ViewPoint => {
       const box = element.getBoundingClientRect()
@@ -200,7 +206,7 @@ export function MapCamera({
     }
     const rotate = (x: number, y: number) => {
       const full = (Math.PI * 2) / element.clientHeight
-      state.goal = turnBy(state.goal, -x * full, state.mode === 'top' ? 0 : -y * full)
+      state.goal = turnBy(state.goal, -x * full, state.mode === 'top' ? 0 : -y * full, surface)
     }
 
     const onDown = (event: PointerEvent) => {
@@ -210,6 +216,11 @@ export function MapCamera({
         turning = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey
       }
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()]
+        grip = Math.hypot(a.x - b.x, a.y - b.y)
+        pinching = false
+      }
     }
     const onMove = (event: PointerEvent) => {
       const last = pointers.get(event.pointerId)
@@ -242,8 +253,12 @@ export function MapCamera({
       // Two fingers: their spread zooms, and the point between them turns the view.
       const other = [...pointers].find(([id]) => id !== event.pointerId)![1]
       const spread = Math.hypot(last.x - other.x, last.y - other.y)
-      const middle = { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 }
-      zoomAt(middle, spread / Math.max(1, Math.hypot(now.x - other.x, now.y - other.y)))
+      const apart = Math.hypot(now.x - other.x, now.y - other.y)
+      if (pinching) {
+        const middle = { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 }
+        zoomAt(middle, spread / Math.max(1, apart))
+      }
+      pinching ||= Math.abs(apart - grip) > PINCH_START
       rotate((now.x - last.x) / 2, (now.y - last.y) / 2)
     }
     const onUp = (event: PointerEvent) => {
@@ -320,8 +335,10 @@ export function MapCamera({
     }
     if (state.overview) state.goal = overviewPose(mode, aspect)
     const glides = state.pace === GLIDE_PACE
-    const share = glides && reducedMotion() ? 1 : 1 - Math.exp(-state.pace * delta)
-    state.pose = clearGround(between(state.pose, state.goal, share), surface)
+    const still = glides && reducedMotion()
+    const share = still ? 1 : 1 - Math.exp(-state.pace * delta)
+    const turned = still ? 1 : 1 - Math.exp(-TURN_PACE * delta)
+    state.pose = approach(state.pose, state.goal, share, turned, surface)
     const { x, y, z } = eyeOf(state.pose)
     const { target } = state.pose
     camera.position.set(x, y, z)

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  approach,
   between,
   clearGround,
   dragGround,
@@ -131,8 +132,8 @@ test('the view cannot leave the circuit, zoom without end, or turn upside down',
   }
   near(zoomed(0.9), MIN_DISTANCE, 1, 'closest')
   near(zoomed(1.1), MAX_DISTANCE, 30, 'furthest')
-  assert.equal(turnBy(pose, 0, -9).polar, FLAT)
-  assert.ok(turnBy(pose, 0, 9).polar < Math.PI / 2)
+  assert.equal(turnBy(pose, 0, -9, surface).polar, FLAT)
+  assert.ok(turnBy(pose, 0, 9, surface).polar < Math.PI / 2)
 })
 
 test('the camera stays above the track around every turn of every circuit', () => {
@@ -143,6 +144,28 @@ test('the camera stays above the track around every turn of every circuit', () =
         const eye = eyeOf(clearGround({ target, distance: 12, azimuth, polar: 1.55 }, surface))
         const height = eye.y - surface(eye.x, eye.z)
         assert.ok(height > 0.3, `${file}: ${height} above the track`)
+      }
+    }
+  }
+})
+
+test('turning level around any turn does not make the view sway or jump', () => {
+  for (const file of ['spa-francorchamps-2025.json', 'monte-carlo-2025.json']) {
+    const { corners, scale, surface } = circuit(file)
+    for (const target of corners) {
+      const distance = turnDistance(scale, 1.1)
+      let goal: Pose = { ...overviewPose('free', 1.5), target, distance }
+      let pose = clearGround(goal, surface)
+      let last = goal.polar
+      // One round in three seconds, at 60 frames a second.
+      for (let frame = 0; frame < 180; frame += 1) {
+        goal = turnBy(goal, (Math.PI * 2) / 180, 0, surface)
+        assert.ok(goal.polar <= last, `${file}: tilts back`)
+        last = goal.polar
+        const next = approach(pose, goal, 0.28, 0.095, surface)
+        const tilt = (Math.abs(next.polar - pose.polar) * 180) / Math.PI
+        assert.ok(tilt < 1, `${file}: tilts ${tilt} degrees in a frame`)
+        pose = next
       }
     }
   }
