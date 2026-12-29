@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Buildings } from '@/components/Buildings'
 import { findCrossover } from '@/lib/scene'
@@ -15,6 +16,8 @@ import {
   roadSides,
 } from '@/lib/scenery'
 import type { Land, Layout, PitLane } from '@/lib/scenery'
+import { fadingMaterials, makeTrackMask } from '@/lib/trackMask'
+import type { TrackMask } from '@/lib/trackMask'
 
 // Sizes in scene units. Heights are exaggerated to match the track, which is drawn too wide.
 const BARRIER_HEIGHT = 0.24
@@ -26,6 +29,9 @@ const TREE_HEIGHT = 0.9
 const SEAT_ROWS = 7
 /** Garages in the pits: two for each of the ten teams. */
 const GARAGES = 20
+/** How much stays visible in front of the road. A wall is thin, so any less looks like a gap. */
+const BARRIER_GHOST = 0.2
+const GHOST = 0.07
 
 const GRASS = '#29382d'
 const GRAVEL = '#8a7a5c'
@@ -294,7 +300,18 @@ function doorTexture() {
   return texture
 }
 
-function Trees({ trees, land }: { trees: Layout['trees']; land: Land }) {
+type Materials = ReturnType<typeof fadingMaterials>
+
+/** A mesh that fades where it stands in front of the road. */
+function Fading({ geometry, materials }: { geometry: THREE.BufferGeometry; materials: Materials }) {
+  return materials.map((material) => (
+    <mesh key={material.uuid} geometry={geometry} material={material} />
+  ))
+}
+
+type TreesProps = { trees: Layout['trees']; land: Land; material: THREE.Material }
+
+function Trees({ trees, land, material }: TreesProps) {
   const mesh = useRef<THREE.InstancedMesh>(null)
 
   useLayoutEffect(() => {
@@ -316,11 +333,28 @@ function Trees({ trees, land }: { trees: Layout['trees']; land: Land }) {
   }, [trees, land])
 
   return (
-    <instancedMesh key={trees.length} ref={mesh} args={[undefined, undefined, trees.length]}>
+    <instancedMesh
+      key={trees.length}
+      ref={mesh}
+      args={[undefined, undefined, trees.length]}
+      material={material}
+    >
       <icosahedronGeometry args={[1, 0]} />
-      <meshLambertMaterial flatShading />
     </instancedMesh>
   )
+}
+
+/** The materials of the scenery that can stand in front of the road. */
+function fadingScenery(mask: TrackMask, seating: THREE.Texture, door: THREE.Texture | null) {
+  const side = THREE.DoubleSide
+  return {
+    barrier: fadingMaterials(mask, 'road', BARRIER_GHOST, { color: '#8b8b94', side }),
+    walls: fadingMaterials(mask, 'road', GHOST, { color: '#52525b', side }),
+    seats: fadingMaterials(mask, 'road', GHOST, { map: seating, side }),
+    doors: fadingMaterials(mask, 'road', GHOST, { map: door, side }),
+    garages: fadingMaterials(mask, 'road', GHOST, { color: '#71717a', side }),
+    trees: fadingMaterials(mask, 'road', GHOST, { flatShading: true }),
+  }
 }
 
 /** Everything drawn once for a circuit, with what it holds on the graphics card. */
@@ -332,9 +366,15 @@ function build(layout: Layout) {
   const [lane, laneLines, doors, garages] = layout.lane
     ? pitGeometry(layout.lane, layout.halfWidth)
     : []
+  const surface = landGeometry(land)
+  const mask = makeTrackMask(layout, surface)
+  const seating = seatTexture()
+  const door = lane ? doorTexture() : null
   return {
     land,
-    surface: landGeometry(land),
+    mask,
+    materials: fadingScenery(mask, seating, door),
+    surface,
     paint: groundTexture(layout),
     barrier: barrierGeometry(layout, land),
     sides: sideGeometry(roadSides(layout, land, crossover), land),
@@ -342,8 +382,8 @@ function build(layout: Layout) {
     whiteKerbs,
     seats,
     walls,
-    seating: seatTexture(),
-    pit: lane && { lane, laneLines, doors, garages, door: doorTexture() },
+    seating,
+    pit: lane && door && { lane, laneLines, doors, garages, door },
   }
 }
 
@@ -359,21 +399,24 @@ export function Scenery({ layout, visible, follow }: SceneryProps) {
 
   useEffect(
     () => () => {
-      const { land: _, pit, ...own } = parts
-      for (const part of [...Object.values(own), ...Object.values(pit ?? {})]) part.dispose()
+      const { land: _, pit, materials, ...own } = parts
+      const all = [...Object.values(own), ...Object.values(pit ?? {}), ...Object.values(materials).flat()]
+      for (const part of all) part.dispose()
     },
     [parts],
   )
 
-  const { pit } = parts
+  useFrame(({ gl, camera }) => {
+    if (visible) parts.mask.draw(gl, camera, follow)
+  })
+
+  const { pit, materials } = parts
   return (
     <group visible={visible}>
       <mesh geometry={parts.surface} renderOrder={-1}>
         <meshLambertMaterial map={parts.paint} vertexColors transparent />
       </mesh>
-      <mesh geometry={parts.barrier}>
-        <meshLambertMaterial color="#8b8b94" side={THREE.DoubleSide} />
-      </mesh>
+      <Fading geometry={parts.barrier} materials={materials.barrier} />
       <mesh geometry={parts.sides}>
         <meshLambertMaterial color="#34383a" side={THREE.DoubleSide} />
       </mesh>
@@ -383,12 +426,8 @@ export function Scenery({ layout, visible, follow }: SceneryProps) {
       <mesh geometry={parts.whiteKerbs}>
         <meshLambertMaterial color="#d4d4d8" side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={parts.walls}>
-        <meshLambertMaterial color="#52525b" side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={parts.seats}>
-        <meshLambertMaterial map={parts.seating} side={THREE.DoubleSide} />
-      </mesh>
+      <Fading geometry={parts.walls} materials={materials.walls} />
+      <Fading geometry={parts.seats} materials={materials.seats} />
       {pit && (
         <>
           <mesh geometry={pit.lane}>
@@ -397,18 +436,16 @@ export function Scenery({ layout, visible, follow }: SceneryProps) {
           <mesh geometry={pit.laneLines}>
             <meshBasicMaterial color="#a1a1aa" side={THREE.DoubleSide} />
           </mesh>
-          <mesh geometry={pit.doors}>
-            <meshLambertMaterial map={pit.door} side={THREE.DoubleSide} />
-          </mesh>
-          <mesh geometry={pit.garages}>
-            <meshLambertMaterial color="#71717a" side={THREE.DoubleSide} />
-          </mesh>
+          <Fading geometry={pit.doors} materials={materials.doors} />
+          <Fading geometry={pit.garages} materials={materials.garages} />
         </>
       )}
       {layout.buildings.length > 0 && (
-        <Buildings layout={layout} land={parts.land} visible={visible} follow={follow} />
+        <Buildings layout={layout} land={parts.land} mask={parts.mask} />
       )}
-      <Trees trees={layout.trees} land={parts.land} />
+      {materials.trees.map((material) => (
+        <Trees key={material.uuid} trees={layout.trees} land={parts.land} material={material} />
+      ))}
     </group>
   )
 }

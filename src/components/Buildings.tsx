@@ -1,20 +1,15 @@
 import { useEffect, useMemo } from 'react'
-import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { acrossTrack } from '@/lib/scenery'
-import type { Land, Layout, Place } from '@/lib/scenery'
+import type { Land, Layout } from '@/lib/scenery'
+import { fadingMaterials } from '@/lib/trackMask'
+import type { TrackMask } from '@/lib/trackMask'
 
 const COLORS = ['#6b7280', '#7a7470', '#5f6a75', '#78787f'].map((color) => new THREE.Color(color))
 /** The size of one window with the wall around it, in scene units. */
 const WINDOW_WIDTH = 0.4
 const WINDOW_HEIGHT = 0.36
-/** The clear area around the track, in half widths of it: fully clear, and where it ends. */
-const CLEAR = 1.5
-const CLEAR_END = 3.6
 /** How much of a building stays visible in front of the track. */
 const GHOST = 0.07
-/** In the follow view, the track further away than this does not open up the buildings. */
-const FOLLOW_REACH = 45
 
 /** All buildings in one mesh. Walls and roofs face outwards. */
 function buildingGeometry(buildings: Layout['buildings'], land: Land) {
@@ -85,171 +80,28 @@ function windowTexture() {
   return texture
 }
 
-/** A wide band over the track and the pit lane, strongest in the middle. */
-function bandGeometry({ points, halfWidth, lane }: Layout) {
-  const vertices: number[] = []
-  const strengths: number[] = []
-  const add = (line: (Place & { y: number })[], closed: boolean) => {
-    const rows = line.map((point, index) => {
-      const across = acrossTrack(line, index, closed)
-      return [-CLEAR_END, -CLEAR, CLEAR, CLEAR_END].map((reach) => [
-        point.x + across.x * reach * halfWidth,
-        point.y,
-        point.z + across.z * reach * halfWidth,
-      ])
-    })
-    const strength = [0, 1, 1, 0]
-    for (let index = 0; index < line.length - (closed ? 0 : 1); index += 1) {
-      const [from, to] = [rows[index], rows[(index + 1) % line.length]]
-      for (let part = 0; part < 3; part += 1) {
-        vertices.push(...from[part], ...to[part], ...to[part + 1])
-        vertices.push(...to[part + 1], ...from[part + 1], ...from[part])
-        const [a, b] = [strength[part], strength[part + 1]]
-        strengths.push(a, a, b, b, b, a)
-      }
-    }
-  }
-  add(points, true)
-  if (lane) add(lane.drawn, false)
-  const buffer = new THREE.BufferGeometry()
-  buffer.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-  buffer.setAttribute('strength', new THREE.Float32BufferAttribute(strengths, 1))
-  return buffer
-}
-
-/**
- * A picture of where the track is on the screen: how clear each pixel must be, and how far away the
- * track is there. The buildings read it to fade where they stand in front of the track.
- */
-function makeTrackMask(layout: Layout) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })
-  const reach = { value: 0 }
-  const material = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    depthTest: false,
-    depthWrite: false,
-    transparent: true,
-    // Where two parts of the track cover the same pixel, the strongest and the furthest one count.
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.MaxEquation,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneFactor,
-    uniforms: { reach },
-    vertexShader: `
-      attribute float strength;
-      varying float vStrength;
-      varying float vDistance;
-      void main() {
-        vec4 seen = modelViewMatrix * vec4(position, 1.0);
-        vStrength = strength;
-        vDistance = -seen.z;
-        gl_Position = projectionMatrix * seen;
-      }
-    `,
-    fragmentShader: `
-      uniform float reach;
-      varying float vStrength;
-      varying float vDistance;
-      void main() {
-        float near = 1.0 - smoothstep(reach * 0.6, reach, vDistance);
-        gl_FragColor = vec4(smoothstep(0.0, 1.0, vStrength) * near, vDistance * step(0.001, near), 0.0, 1.0);
-      }
-    `,
-  })
-  const band = new THREE.Mesh(bandGeometry(layout), material)
-  band.frustumCulled = false
-  const scene = new THREE.Scene()
-  scene.add(band)
-  const size = { value: new THREE.Vector2(1, 1) }
-  const draw = (gl: THREE.WebGLRenderer, camera: THREE.Camera, follow: boolean) => {
-    gl.getDrawingBufferSize(size.value)
-    // Half the size is enough for soft edges.
-    const [width, height] = size.value.toArray().map((pixels) => Math.ceil(pixels / 2))
-    if (target.width !== width || target.height !== height) target.setSize(width, height)
-    reach.value = follow ? FOLLOW_REACH : 1e4
-    gl.setRenderTarget(target)
-    gl.render(scene, camera)
-    gl.setRenderTarget(null)
-  }
-  return { target, size, material, band, draw }
-}
-
-type TrackMask = ReturnType<typeof makeTrackMask>
-
-/**
- * The buildings are drawn twice: first all that is solid, then faintly what covers the track. So
- * the order in which they are drawn never shows.
- */
-function buildingMaterial(mask: TrackMask, map: THREE.Texture, ghost: boolean) {
-  const material = new THREE.MeshLambertMaterial({
-    map,
-    vertexColors: true,
-    transparent: ghost,
-    depthWrite: !ghost,
-  })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.trackMask = { value: mask.target.texture }
-    shader.uniforms.screenSize = mask.size
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vAway;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvAway = -mvPosition.z;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform sampler2D trackMask;
-        uniform vec2 screenSize;
-        varying float vAway;`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `vec2 track = texture2D(trackMask, gl_FragCoord.xy / screenSize).rg;
-        float clear = track.r * smoothstep(0.0, 0.5, track.g - vAway);
-        ${ghost ? `if (clear < 0.01) discard;\ndiffuseColor.a = mix(1.0, ${GHOST}, clear);` : 'if (clear >= 0.01) discard;'}
-        #include <map_fragment>`,
-      )
-  }
-  material.customProgramCacheKey = () => (ghost ? 'building-ghost' : 'building-solid')
-  return material
-}
-
-function build(layout: Layout, land: Land) {
-  const mask = makeTrackMask(layout)
+function build(layout: Layout, land: Land, mask: TrackMask) {
   const windows = windowTexture()
-  return {
-    mask,
-    windows,
-    geometry: buildingGeometry(layout.buildings, land),
-    solid: buildingMaterial(mask, windows, false),
-    ghost: buildingMaterial(mask, windows, true),
-  }
+  const [solid, ghost] = fadingMaterials(mask, 'around', GHOST, { map: windows, vertexColors: true })
+  return { windows, geometry: buildingGeometry(layout.buildings, land), solid, ghost }
 }
 
 type BuildingsProps = {
   layout: Layout
   land: Land
-  visible: boolean
-  /** Whether the camera follows a car, close to the ground. */
-  follow: boolean
+  mask: TrackMask
 }
 
 /** The real buildings around the circuit. They fade where they would hide the track. */
-export function Buildings({ layout, land, visible, follow }: BuildingsProps) {
-  const parts = useMemo(() => build(layout, land), [layout, land])
+export function Buildings({ layout, land, mask }: BuildingsProps) {
+  const parts = useMemo(() => build(layout, land, mask), [layout, land, mask])
 
   useEffect(
     () => () => {
-      const { mask, ...own } = parts
-      for (const part of [...Object.values(own), mask.target, mask.material, mask.band.geometry]) {
-        part.dispose()
-      }
+      for (const part of Object.values(parts)) part.dispose()
     },
     [parts],
   )
-
-  useFrame(({ gl, camera }) => {
-    if (visible) parts.mask.draw(gl, camera, follow)
-  })
 
   return (
     <>
