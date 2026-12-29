@@ -116,13 +116,13 @@ _Avoid_: shadow, waterfall
 **Track style**: How the track view is drawn. **Scenic** shows solid ground and the scenery; **Simple** shows the bare track with the elevation curtain. A circuit without scenery has only Simple.
 _Avoid_: real track, 3D mode
 
-**Scenery**: Everything drawn around the track: grandstands, buildings, trees, gravel traps, runoff, kerbs, barriers, the pit lane, and the garages. It belongs to the circuit, not to a race, and never affects the replay.
+**Scenery**: Everything drawn around the track: grandstands, buildings, trees, gravel traps, runoff, kerbs, barriers, the pit lane, and the garages. It belongs to the circuit, not to a race, and never affects the replay. What stands above the ground fades where it would hide the track.
 _Avoid_: environment, props, decoration
 
 **Grandstand**: A spectator stand at a place where the map data has one. A circuit with few mapped grandstands shows few; none are invented.
 _Avoid_: stand (alone), tribune
 
-**Building**: A real building near the circuit, at its place and with its outline from the map data. Its height is the mapped one, or an estimate when the map has none. It fades where it would hide the track.
+**Building**: A real building near the circuit, at its place and with its outline from the map data. Its height is the mapped one, or an estimate when the map has none.
 _Avoid_: house, tower, skyscraper
 
 **Skyline**: The high buildings further from the track than the other scenery reaches, such as downtown Singapore.

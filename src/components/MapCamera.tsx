@@ -302,7 +302,7 @@ export function MapCamera({
     }
   }, [element, mode, aspect, bounds, surface, actions])
 
-  // Before the other frame callbacks, which place labels and fade buildings for this camera.
+  // Before the other frame callbacks, which place labels and fade the scenery for this camera.
   useFrame((_, delta) => {
     const state = view.current!
     if (state.race !== race) {

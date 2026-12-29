@@ -859,6 +859,7 @@ function CameraRig({
     heading: Heading
   } | null>(null)
 
+  // Before the other frame callbacks, which place labels and fade the scenery for this camera.
   useFrame((_, delta) => {
     if (cameraMode !== 'follow') {
       chase.current = null
@@ -911,7 +912,7 @@ function CameraRig({
     camera.position.lerp(desired, swing)
     focus.current.lerp(onTrack(CHASE_LOOK_AHEAD), swing)
     camera.lookAt(focus.current)
-  })
+  }, -1)
 
   return null
 }

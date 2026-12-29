@@ -608,4 +608,37 @@ test.describe('scenery', () => {
     await expect(page.getByTestId('car-telemetry')).toHaveCount(0)
     expect(errors).toEqual([])
   })
+
+  test('a barrier fades where it hides the road, and only there', async ({ page }) => {
+    // Into turn 3 of Singapore, where the inside wall stands in front of the road after the turn.
+    await page.goto('/?race=singapore-2025&t=1860')
+    await expect(page.getByTestId('loading')).toHaveCount(0, { timeout: 30_000 })
+    await page.getByRole('button', { name: 'Follow selected driver' }).click()
+    /** How bright the picture is at each place, from 0 to 255. */
+    const brightness = async (places: { x: number; y: number }[]) => {
+      const image = (await page.screenshot()).toString('base64')
+      return page.evaluate(
+        async ([source, at]) => {
+          const picture = new Image()
+          picture.src = `data:image/png;base64,${source}`
+          await picture.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = picture.width
+          canvas.height = picture.height
+          const context = canvas.getContext('2d')!
+          context.drawImage(picture, 0, 0)
+          return at.map(({ x, y }) => context.getImageData(x, y, 1, 1).data[0])
+        },
+        [image, places] as const,
+      )
+    }
+    // The top of the inside wall with the road behind it, its foot, and the wall across the road.
+    const places = [{ x: 400, y: 470 }, { x: 400, y: 488 }, { x: 400, y: 410 }]
+    await expect
+      .poll(async () => {
+        const [road, foot, across] = await brightness(places)
+        return { road: road < 60, foot: foot > 85, across: across > 85 }
+      })
+      .toEqual({ road: true, foot: true, across: true })
+  })
 })
