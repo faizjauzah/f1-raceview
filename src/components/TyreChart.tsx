@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { LapNumbers } from '@/components/LapNumbers'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TYRES } from '@/lib/data'
-import { leaderLapStarts } from '@/lib/lapChart'
 import { tyreRows } from '@/lib/tyreChart'
 import type { TyreBar, TyreRow } from '@/lib/tyreChart'
-import type { RaceData } from '@/types'
-
-type TyreChartProps = {
-  race: RaceData
-  /** The frame at the current playback time; later stints are not drawn. */
-  index: number
-  selectedDriver: string | null
-  onClickDriver: (code: string) => void
-  onSeek: (time: number) => void
-}
+import type { ChartProps } from '@/types'
 
 /** What a viewer can read about a stint: its compound, its laps, and the age of a used set. */
 function barDetails({ tyre, firstLap, lastLap, tyreAge }: TyreBar) {
@@ -30,20 +21,26 @@ function rowName({ driver, position, out, bars }: TyreRow) {
   return `${driver.code}, P${position}${out ? ', out' : ''}: ${stints || 'no stints'}`
 }
 
-export function TyreChart({ race, index, selectedDriver, onClickDriver, onSeek }: TyreChartProps) {
-  const starts = useMemo(() => leaderLapStarts(race), [race])
+export function TyreChart({ race, index, selectedDriver, onClickDriver, onSeek }: ChartProps) {
   const rows = tyreRows(race, index)
-  const selectedPlace = rows.findIndex((row) => row.driver.code === selectedDriver)
-  const selectedRow = selectedPlace < 0 ? undefined : rows[selectedPlace]
+  const selectedIndex = rows.findIndex((row) => row.driver.code === selectedDriver)
+  const selectedRow = selectedIndex < 0 ? undefined : rows[selectedIndex]
   const selectedRef = useRef<HTMLButtonElement>(null)
+  const detailsRef = useRef<HTMLDivElement>(null)
+  const selectedBars = selectedRow?.bars.length
 
   const { totalLaps } = race.meta
-  const laps = starts.map((_, i) => i + 1).filter((lap) => lap === 1 || lap % 5 === 0)
 
   // The rows can scroll on a small screen, and the selected one moves when positions change.
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [selectedDriver, selectedPlace])
+  }, [selectedDriver, selectedIndex])
+
+  // Many stints do not fit on a phone; the set in use is the one to see first.
+  useEffect(() => {
+    const details = detailsRef.current
+    if (details) details.scrollLeft = details.scrollWidth
+  }, [selectedDriver, selectedBars])
 
   return (
     <div
@@ -81,7 +78,13 @@ export function TyreChart({ race, index, selectedDriver, onClickDriver, onSeek }
                   {bars.map((bar) => {
                     const tyre = TYRES[bar.tyre] ?? TYRES[0]
                     return (
-                      <Tooltip key={bar.firstLap}>
+                      <Tooltip
+                        key={bar.firstLap}
+                        onOpenChange={(_, details) => {
+                          // Escape also clears the selected driver, so it must go on to the page.
+                          if (details.reason === 'escape-key') details.allowPropagation()
+                        }}
+                      >
                         <TooltipTrigger
                           render={<span />}
                           data-tyre-bar={bar.tyre}
@@ -113,42 +116,33 @@ export function TyreChart({ race, index, selectedDriver, onClickDriver, onSeek }
             Lap
           </span>
           <div className="relative flex-1">
-            {laps.map((lap) => (
-              <button
-                key={lap}
-                type="button"
-                onClick={() => onSeek(starts[lap - 1] * race.time.step)}
-                aria-label={`Go to lap ${lap}`}
-                title={`Go to lap ${lap}`}
-                className={`telemetry absolute top-0 h-8 w-6 -translate-x-1/2 rounded text-[10px] text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset ${
-                  lap % 10 === 5 ? 'hidden @lg:block' : ''
-                }`}
-                style={{ left: `${((lap - 0.5) / totalLaps) * 100}%` }}
-              >
-                {lap}
-              </button>
-            ))}
+            <LapNumbers race={race} x={(lap) => ((lap - 0.5) / totalLaps) * 100} onSeek={onSeek} />
           </div>
         </div>
       </div>
 
       {/* Always there, so the rows keep their size when a driver is selected. */}
-      <p
+      <div
         data-testid="tyre-details"
-        className="no-scrollbar flex h-8 shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-t px-3 text-[10px] text-zinc-300"
+        className="flex h-8 shrink-0 items-center gap-3 border-t px-3 text-[10px] text-zinc-300"
       >
         {selectedRow ? (
           <>
             <span className="telemetry font-semibold text-zinc-100">{selectedRow.driver.code}</span>
-            {selectedRow.bars.map((bar) => (
-              <span key={bar.firstLap}>{barDetails(bar).join(' · ')}</span>
-            ))}
-            {selectedRow.bars.length === 0 && <span className="text-zinc-500">No stints</span>}
+            <div
+              ref={detailsRef}
+              className="no-scrollbar flex min-w-0 gap-3 overflow-x-auto whitespace-nowrap"
+            >
+              {selectedRow.bars.map((bar) => (
+                <span key={bar.firstLap}>{barDetails(bar).join(' · ')}</span>
+              ))}
+              {selectedRow.bars.length === 0 && <span className="text-zinc-500">No stints</span>}
+            </div>
           </>
         ) : (
           <span className="text-zinc-500">Select a driver to read their stints.</span>
         )}
-      </p>
+      </div>
     </div>
   )
 }

@@ -522,26 +522,31 @@ for (const [name, viewport] of [
   })
 }
 
-test('clearing the followed driver in the lap chart leaves follow', async ({ page }) => {
-  await page.goto('/')
-  await selectRace(page, /2024 · Bahrain Grand Prix/)
-  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
-  await seek(page, 1800)
-  const timing = page.getByRole('complementary', { name: 'Live timing' })
-  await timing.getByRole('button', { name: /VER/ }).first().click()
-  await expect(page.getByRole('button', { name: 'Follow selected driver' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+for (const [button, chart] of [
+  ['Lap chart', 'Lap chart'],
+  ['Tyres', 'Tyre chart'],
+]) {
+  test(`clearing the followed driver in the ${chart.toLowerCase()} leaves follow`, async ({ page }) => {
+    await page.goto('/')
+    await selectRace(page, /2024 · Bahrain Grand Prix/)
+    await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+    await seek(page, 1800)
+    const timing = page.getByRole('complementary', { name: 'Live timing' })
+    await timing.getByRole('button', { name: /VER/ }).first().click()
+    await expect(page.getByRole('button', { name: 'Follow selected driver' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
 
-  await page.getByRole('button', { name: 'Lap chart' }).click()
-  await page.getByRole('region', { name: 'Lap chart' }).getByRole('button', { name: /^VER/ }).click()
-  await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
-  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-})
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await page.getByRole('region', { name: chart }).getByRole('button', { name: /^VER/ }).click()
+    await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
+    await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+}
 
 for (const [name, viewport] of [
   ['desktop', { width: 1440, height: 900 }],
@@ -605,6 +610,18 @@ for (const [name, viewport] of [
     await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
       'Soft · laps 1–17 · 3 laps old when fitted',
     )
+    // One press of Escape clears the driver, although it also closes the open details.
+    await page.locator('#main').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(status).toContainText('Driver VER selected')
+    await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(status).toContainText('No driver selected')
+
+    // The set in use is in view below the chart, even after many stops on a narrow screen.
+    await chart.getByRole('button', { name: /^SAR/ }).click()
+    await expect(details.getByText('Soft · laps 41–55')).toBeInViewport({ ratio: 0.95 })
+    await page.keyboard.press('Escape')
 
     // The last row can be reached, is big enough to tap, and the lap numbers stay in view.
     const last = rows.last()
@@ -631,27 +648,6 @@ for (const [name, viewport] of [
     expect(errors).toEqual([])
   })
 }
-
-test('clearing the followed driver in the tyre chart leaves follow', async ({ page }) => {
-  await page.goto('/')
-  await selectRace(page, /2024 · Bahrain Grand Prix/)
-  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
-  await seek(page, 1800)
-  const timing = page.getByRole('complementary', { name: 'Live timing' })
-  await timing.getByRole('button', { name: /VER/ }).first().click()
-  await expect(page.getByRole('button', { name: 'Follow selected driver' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-
-  await page.getByRole('button', { name: 'Tyres', exact: true }).click()
-  await page.getByRole('region', { name: 'Tyre chart' }).getByRole('button', { name: /^VER/ }).click()
-  await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
-  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-})
 
 test('the splash over the track fades by itself', async ({ page }) => {
   await page.goto('/')

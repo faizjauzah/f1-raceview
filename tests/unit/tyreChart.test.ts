@@ -69,7 +69,7 @@ test('tyre chart: a set fitted before the line starts on the next lap', () => {
 })
 
 test('tyre chart: the rows follow race position, with drivers who are out at the bottom', () => {
-  // The timing feed keeps AAA in first place for two seconds after the car stopped.
+  // The timing feed keeps AAA in race position 1 for two seconds after the car stopped.
   const field = frames({
     AAA: { lap: '11111111', pos: '11111133', stints: [], last: 3 },
     BBB: { lap: '11111111', pos: '33222222', stints: [] },

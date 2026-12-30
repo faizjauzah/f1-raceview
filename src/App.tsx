@@ -31,14 +31,14 @@ import type {
 } from '@/types'
 import type { RefObject } from 'react'
 
-type Chart = 'chart' | 'tyres'
+type Chart = 'lap-chart' | 'tyre-chart'
 type CentreView = 'track' | Chart
 
 const VIEWS: { id: TrackStyle | Chart; label: string }[] = [
   { id: 'scenic', label: 'Scenic' },
   { id: 'simple', label: 'Simple' },
-  { id: 'chart', label: 'Lap chart' },
-  { id: 'tyres', label: 'Tyres' },
+  { id: 'lap-chart', label: 'Lap chart' },
+  { id: 'tyre-chart', label: 'Tyres' },
 ]
 
 const STYLE_KEY = 'raceview:track-style'
@@ -310,7 +310,7 @@ export default function App() {
   )
 
   const handleViewChange = useCallback((id: TrackStyle | Chart) => {
-    if (id === 'chart' || id === 'tyres') {
+    if (id === 'lap-chart' || id === 'tyre-chart') {
       setView(id)
       return
     }
@@ -539,7 +539,7 @@ export default function App() {
               onClickDriver={handleClickDriver}
               onDrawn={setDrawnRace}
             />
-            {view === 'chart' && (
+            {view === 'lap-chart' && (
               <MemoLapChart
                 race={race}
                 index={index}
@@ -548,7 +548,7 @@ export default function App() {
                 onSeek={handleSeek}
               />
             )}
-            {view === 'tyres' && (
+            {view === 'tyre-chart' && (
               <MemoTyreChart
                 race={race}
                 index={index}
