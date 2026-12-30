@@ -32,6 +32,18 @@ export type Corner = {
   at: number
 }
 
+/** The laps a driver completes on one set of tyres. */
+export type Stint = {
+  /** The compound code, as in the frames; 0 is unknown. */
+  tyre: number
+  firstLap: number
+  lastLap: number
+  /** The race clock time at which the set was fitted. */
+  fitted: number
+  /** The laps the set had done when it was fitted. */
+  tyreAge: number | null
+}
+
 export type DriverData = {
   code: string
   number: number
@@ -47,6 +59,8 @@ export type DriverData = {
   lap: number[]
   pos: number[]
   tyre: number[]
+  /** In order, without gaps. Empty when the feed has none for this driver. */
+  stints: Stint[]
   speed?: (number | null)[]
   gear?: (number | null)[]
   throttle?: (number | null)[]
@@ -63,6 +77,8 @@ export type PitStop = {
   laneDuration: number | null
   compoundFrom: string | null
   compoundTo: string | null
+  /** The car left on the set it came in on. Null when the feed does not say. */
+  sameSet: boolean | null
   x: number
   y: number
   z: number

@@ -31,7 +31,7 @@ for (const meta of races) {
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
-  check(race.version === 4, `${prefix} unknown schema version`)
+  check(race.version === 5, `${prefix} unknown schema version`)
   for (const field of ['id', 'year', 'round', 'name', 'circuitName', 'country']) {
     check(race.meta?.[field] === meta[field], `${prefix} ${field} differs from races.json`)
   }
@@ -67,6 +67,38 @@ for (const meta of races) {
     check(driver.pos[0] >= 1 && driver.pos[0] <= 22, `${prefix} ${driver.code} invalid grid slot`)
     check(driver.lap.at(-1) >= 1, `${prefix} ${driver.code} invalid lap`)
     check(typeof driver.dnf === 'boolean', `${prefix} ${driver.code} missing dnf flag`)
+
+    check(Array.isArray(driver.stints), `${prefix} ${driver.code} missing stints`)
+    const stints = driver.stints ?? []
+    stints.forEach((stint, index) => {
+      const label = `${prefix} ${driver.code} stint ${index + 1}`
+      const previous = stints[index - 1]
+      check(Number.isInteger(stint.tyre) && stint.tyre >= 0 && stint.tyre <= 5, `${label} unknown compound code`)
+      check(
+        stint.firstLap === (previous ? previous.lastLap + 1 : 1) && stint.lastLap >= stint.firstLap,
+        `${label} overlaps another stint, leaves a lap out, or has no laps`,
+      )
+      check(
+        Number.isFinite(stint.fitted) &&
+          stint.fitted <= race.time.duration &&
+          (previous ? stint.fitted > previous.fitted : stint.fitted === 0),
+        `${label} fitted outside the race window or out of order`,
+      )
+      check(
+        stint.tyreAge === null || (Number.isInteger(stint.tyreAge) && stint.tyreAge >= 0),
+        `${label} invalid tyre age`,
+      )
+    })
+    check(
+      stints.length === 0 || stints.at(-1).lastLap === driver.lap.at(-1),
+      `${prefix} ${driver.code} stints do not end at the driver's last lap`,
+    )
+    check(
+      driver.tyre.every(
+        (tyre, time) => tyre === (stints.findLast((stint) => stint.fitted <= time)?.tyre ?? 0),
+      ),
+      `${prefix} ${driver.code} frames and stints disagree on the tyre`,
+    )
 
     const carFields = ['speed', 'gear', 'throttle', 'brake', 'drs']
     const present = carFields.filter((field) => Array.isArray(driver[field]))
@@ -125,6 +157,11 @@ for (const meta of races) {
     check(
       event.stopDuration !== null || event.laneDuration !== null,
       `${prefix} pit ${event.id} has neither a stop nor a pit lane duration`,
+    )
+    check([true, false, null].includes(event.sameSet), `${prefix} pit ${event.id} missing same-set mark`)
+    check(
+      event.sameSet !== true || event.compoundFrom === event.compoundTo,
+      `${prefix} pit ${event.id} stays on the same set but changes compound`,
     )
   }
 

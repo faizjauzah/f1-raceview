@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from export_race_data import STATUS_GREEN, STATUS_SC, build_pit_stops, detect_overtakes
+from export_race_data import STATUS_GREEN, STATUS_SC, build_pit_stops, detect_overtakes, match_tyres
 
 T0 = datetime(2025, 1, 1, tzinfo=timezone.utc)
 DURATION = 300
@@ -73,7 +73,10 @@ class PitStopTest(unittest.TestCase):
     ]
 
     def stops(self, *pits):
-        return build_pit_stops(list(pits), T0, self.STINTS, CODES, LOCATION, DURATION)
+        # The stops are at the end of lap 20, whatever lap the feed gives them.
+        laps = {1: [20] * 190 + [21] * (DURATION - 189)}
+        tyres = match_tyres(self.STINTS, list(pits), T0, laps)
+        return build_pit_stops(tyres, CODES, LOCATION, DURATION)
 
     def test_durations_and_compounds(self):
         [stop] = self.stops(

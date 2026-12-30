@@ -219,6 +219,26 @@ test('shows retirements where the car stopped', async ({ page }) => {
   await expect(events.getByRole('button', { name: /BOR OUT/ })).not.toContainText('07:01')
 })
 
+test('a pit stop shows the tyres that came off and went on, or the same tyres', async ({ page }) => {
+  await page.goto('/?race=melbourne-2025')
+  await page.getByRole('button', { name: /^Pit stops/ }).click()
+  await page.getByRole('searchbox', { name: 'Search events by driver' }).fill('VER')
+  const stop = (lap: number) =>
+    page.getByRole('button', { name: new RegExp(`VER.*pit lane.*Lap ${lap}$`) })
+  await expect(stop(34)).toContainText(/I\s*→\s*M/)
+  await expect(stop(46)).toContainText(/M\s*→\s*I/)
+  // Lap 2 was behind the safety car, through the pit lane.
+  await expect(stop(2)).toContainText('same tyres')
+  await expect(stop(2)).not.toContainText('→')
+
+  // The timing tower changes the tyre at the same stop, which ends at 3522.9 s.
+  const row = page.locator('button').filter({ has: page.getByTestId('time-VER') })
+  await seek(page, 3515)
+  await expect(row.getByTitle('Intermediate')).toBeVisible()
+  await seek(page, 3530)
+  await expect(row.getByTitle('Medium')).toBeVisible()
+})
+
 test('shows the interval or the gap in the timing tower', async ({ page }) => {
   await page.goto('/')
   await selectRace(page, /2025 · British Grand Prix/)

@@ -71,8 +71,7 @@ function DriverCode({ code, color }: { code: string; color?: string }) {
 }
 
 function Compound({ name }: { name: string | null }) {
-  if (!name) return null
-  const code = { SOFT: 1, MEDIUM: 2, HARD: 3, INTERMEDIATE: 4, WET: 5 }[name] ?? 0
+  const code = { SOFT: 1, MEDIUM: 2, HARD: 3, INTERMEDIATE: 4, WET: 5 }[name ?? ''] ?? 0
   const tyre = TYRES[code]
   return (
     <span
@@ -373,13 +372,17 @@ export function EventFeed({
                         {formatSeconds(item.raw.laneDuration)}
                       </span>
                     </span>
-                    {item.raw.compoundFrom && (
-                      <>
-                        <span className="text-zinc-600">·</span>
-                        <Compound name={item.raw.compoundFrom} />
-                        <span className="text-zinc-600">→</span>
-                        <Compound name={item.raw.compoundTo} />
-                      </>
+                    {item.raw.sameSet ? (
+                      <span className="text-zinc-500">· same tyres</span>
+                    ) : (
+                      (item.raw.compoundFrom || item.raw.compoundTo) && (
+                        <>
+                          <span className="text-zinc-600">·</span>
+                          <Compound name={item.raw.compoundFrom} />
+                          <span className="text-zinc-600">→</span>
+                          <Compound name={item.raw.compoundTo} />
+                        </>
+                      )
                     )}
                     <span className="text-zinc-600">· Lap {item.lap}</span>
                   </div>
