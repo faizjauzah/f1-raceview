@@ -145,6 +145,20 @@ export type StatusInterval = {
   status: number
 }
 
+/** What the circuit's weather station measured at one moment; there is about one sample a minute. */
+export type WeatherSample = {
+  /** On the race clock; negative before the start, and up to 15 minutes after the finish. */
+  time: number
+  rain: boolean
+  /** The temperatures of the air and of the track's surface, in °C. */
+  air: number
+  track: number
+  /** In metres per second. */
+  wind: number
+  /** The direction the wind comes from, in degrees from north over east. */
+  windFrom: number
+}
+
 export type RaceData = {
   version: number
   meta: RaceMeta
@@ -171,6 +185,8 @@ export type RaceData = {
   /** Derived in the browser when the race loads; not in the race file. */
   retirements: Retirement[]
   status: StatusInterval[]
+  /** In order. Empty when the feed has none. */
+  weather: WeatherSample[]
 }
 
 export type HighlightEvent = {

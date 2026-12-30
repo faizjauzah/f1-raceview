@@ -20,6 +20,28 @@ async function seek(page: Page, seconds: number) {
   await slider.fill(String(seconds))
 }
 
+/** The mean red, green and blue of a part of the screen, from 0 to 255. */
+async function meanColor(page: Page, area: [x: number, y: number, width: number, height: number]) {
+  const image = (await page.screenshot()).toString('base64')
+  return page.evaluate(
+    async ([source, part]) => {
+      const picture = new Image()
+      picture.src = `data:image/png;base64,${source}`
+      await picture.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = picture.width
+      canvas.height = picture.height
+      const context = canvas.getContext('2d')!
+      context.drawImage(picture, 0, 0)
+      const { data } = context.getImageData(...part)
+      return [0, 1, 2].map(
+        (channel) => data.reduce((sum, value, index) => (index % 4 === channel ? sum + value : sum), 0) / (data.length / 4),
+      )
+    },
+    [image, area] as const,
+  )
+}
+
 test('loads, plays, and seeks to an event without runtime errors', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -694,6 +716,33 @@ for (const [name, viewport, panel, length] of [
   })
 }
 
+for (const [name, viewport] of [
+  ['the smallest phone', { width: 320, height: 568 }],
+  ['a computer', { width: 1440, height: 900 }],
+] as const) {
+  test(`the weather follows the playback time beside the track card on ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/?race=silverstone-2025')
+    const weather = page.getByTestId('weather')
+    await expect(weather).toHaveText(/Air 18°C\s*Track 26°C\s*Wind 5 km\/h E$/)
+    await seek(page, 1500)
+    await expect(weather).toHaveText(/Air 18°C\s*Track 21°C\s*Wind 16 km\/h NE$/)
+
+    // Also beside the longest name of a circuit, and over the telemetry of the follow view.
+    await page.goto('/?race=yas-marina-circuit-2025')
+    await expect(weather).toHaveText(/Air 27°C/)
+    await page.getByRole('button', { name: 'Follow selected driver' }).click()
+    const box = (await weather.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+    for (const other of ['track-card', 'car-telemetry']) {
+      const { x, y, width, height } = (await page.getByTestId(other).boundingBox())!
+      const apart = x + width <= box.x || y + height <= box.y || y >= box.y + box.height
+      expect(apart, `the weather covers ${other}`).toBe(true)
+    }
+    await page.screenshot({ path: `test-results/weather-${viewport.width}.png` })
+  })
+}
+
 test.describe('scenery', () => {
   // As on a first visit, where nothing is saved yet.
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -887,6 +936,41 @@ test.describe('scenery', () => {
     await expect.poll(async () => (await brightness()).sky).toBeLessThan(60)
     await seek(page, 1)
     await expect.poll(async () => (await brightness()).sky).toBeGreaterThan(90)
+    expect(errors).toEqual([])
+  })
+
+  test('the scenic style shows the rain of the race, and holds it still in a pause', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    // The shower at Silverstone starts after 20 minutes and is gone 45 minutes later.
+    await page.goto('/?race=silverstone-2025&t=1')
+    await expect(page.getByTestId('splash')).toBeVisible()
+    await expect(page.getByTestId('splash')).toHaveCount(0)
+    await expect(page.getByTestId('loading')).toHaveCount(0)
+    /** How much more blue than red the sky is. */
+    const blue = async () => {
+      const [red, , sky] = await meanColor(page, [640, 120, 100, 20])
+      return sky - red
+    }
+    await expect.poll(blue).toBeGreaterThan(40)
+    await seek(page, 1500)
+    await expect.poll(blue).toBeLessThan(25)
+    // A piece of the land without anything but rain in front of it.
+    const land = { clip: { x: 760, y: 620, width: 160, height: 160 } }
+    const paused = await page.screenshot(land)
+    await page.waitForTimeout(500)
+    expect((await page.screenshot(land)).equals(paused)).toBe(true)
+    await page.getByRole('button', { name: 'Play replay' }).click()
+    await expect.poll(async () => (await page.screenshot(land)).equals(paused)).toBe(false)
+    await page.getByRole('button', { name: 'Follow selected driver' }).click()
+    await expect(page.getByTestId('car-telemetry')).toBeVisible()
+    await page.screenshot({ path: 'test-results/scenic-rain.png' })
+    await seek(page, 5000)
+    await page.getByRole('button', { name: 'Free view' }).click()
+    await expect.poll(blue).toBeGreaterThan(40)
     expect(errors).toEqual([])
   })
 

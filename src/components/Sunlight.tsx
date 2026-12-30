@@ -6,8 +6,10 @@ import type { PlaybackStore } from '@/lib/playback'
 import { GROUND_Y } from '@/lib/scene'
 import { GRASS } from '@/lib/scenery'
 import type { Layout } from '@/lib/scenery'
-import { lightAt, momentAt, sunAt, sunDirection } from '@/lib/sunlight'
+import { lightAt, momentAt, overcast, sunAt, sunDirection } from '@/lib/sunlight'
 import type { Light, Rgb } from '@/lib/sunlight'
+import type { RaceWeather } from '@/lib/weather'
+import type { RoadShine } from '@/lib/wetRoad'
 import type { RaceData } from '@/types'
 
 /** The light of the Simple style, the same for every race. */
@@ -88,6 +90,7 @@ function skyMaterial() {
       ground: { value: new THREE.Color() },
       sunColor: { value: new THREE.Color() },
       sun: { value: new THREE.Vector3(0, 1, 0) },
+      clear: { value: 1 },
       haze: { value: new THREE.Vector2(...HAZE) },
       groundY: { value: GROUND_Y },
     },
@@ -107,6 +110,7 @@ function skyMaterial() {
       uniform vec3 ground;
       uniform vec3 sunColor;
       uniform vec3 sun;
+      uniform float clear;
       uniform vec2 haze;
       uniform float groundY;
       varying vec3 vWorldPosition;
@@ -125,7 +129,7 @@ function skyMaterial() {
         color = mix(color, glowColor, clamp((low + around) * glow, 0.0, 1.0));
         // The sun, drawn larger than it is. It sets behind the horizon.
         float disc = smoothstep(0.99975, 0.99987, dot(direction, sun));
-        color = mix(color, mix(sunColor, vec3(1.0), 0.35), disc);
+        color = mix(color, mix(sunColor, vec3(1.0), 0.35), disc * clear);
         // The land beyond the circuit, with the light and the haze of the land that is modelled there.
         float away = (cameraPosition.y - groundY) / max(1e-4, -height);
         float thick = max(0.0, away - haze.x) / (haze.y - haze.x) / ${HAZE_MOST.toFixed(2)};
@@ -149,6 +153,7 @@ function skyMaterial() {
 type SunlightProps = {
   race: RaceData
   store: PlaybackStore
+  weather: RaceWeather
   /** Where the circuit is, or null without scenery. */
   location: [latitude: number, longitude: number] | null
   layout: Layout | null
@@ -156,13 +161,24 @@ type SunlightProps = {
   scenic: boolean
   /** Gets the light of each frame, for what shines by itself at night. */
   lightRef: RefObject<Light | null>
+  /** Gets how wet the roads are, and the sky they mirror. */
+  shine: RoadShine
 }
 
 /**
  * Every light in the scene, and the sky of the Scenic style. Both styles use the same lights, with
  * other strengths: with fewer or more of them, the graphics chip has to prepare every material again.
  */
-export function Sunlight({ race, store, location, layout, scenic, lightRef }: SunlightProps) {
+export function Sunlight({
+  race,
+  store,
+  weather,
+  location,
+  layout,
+  scenic,
+  lightRef,
+  shine,
+}: SunlightProps) {
   const ambient = useRef<THREE.AmbientLight>(null)
   const heaven = useRef<THREE.HemisphereLight>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
@@ -208,12 +224,13 @@ export function Sunlight({ race, store, location, layout, scenic, lightRef }: Su
         ;[fog.near, fog.far] = PLAIN.fog
       }
       lightRef.current = null
+      shine.set(0, [0, 0, 0])
       last.current = { time, shadow: null }
       return
     }
 
     const place = sunAt(momentAt(race.time, time), location)
-    const light = lightAt(place.height)
+    const light = overcast(lightAt(place.height), weather.cloud(time))
     const { x, y, z } = sunDirection(place)
     const direction = new THREE.Vector3(x, y, z)
     ambient.current.intensity = 0
@@ -244,6 +261,8 @@ export function Sunlight({ race, store, location, layout, scenic, lightRef }: Su
     paint(sky.sunColor.value, light.sunColor)
     sky.glow.value = light.glow
     sky.sun.value.copy(direction)
+    sky.clear.value = light.disc
+    shine.set(weather.wet(time), light.horizon)
     lightRef.current = light
 
     // Nothing in the scenery moves, so the shadows only change with the sun.

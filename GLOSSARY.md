@@ -158,9 +158,23 @@ _Avoid_: pit boxes (the places on the pit lane where the cars stop)
 **Barrier**: The wall drawn on both sides of the track, behind any gravel trap or runoff. Its position is approximate, because the map data does not cover real barriers reliably.
 _Avoid_: guard rail, fence
 
+## Weather
+
+**Rain**: Whether the circuit's weather station measured rain, about once a minute. The feed does not say how hard it rained, or whether it was cloudy: the grey sky of the Scenic style comes with the rain and is an estimate.
+_Avoid_: wet race (rain and a wet track can come apart)
+
+**Wet track**: A track surface with water on it, drawn darker and shinier in the Scenic style. The feed does not measure it, so it is estimated from the rain and from the share of cars on intermediate or wet tyres. It dries slowly after the rain, and can be wet in a race whose data has no rain.
+_Avoid_: rain (for the surface)
+
+**Air temperature** and **track temperature**: What the weather station measured in the air and on the track's surface, in °C.
+_Avoid_: temperature (alone)
+
+**Wind**: The wind at the weather station: its speed in km/h, and the direction it comes from.
+_Avoid_: speed (alone)
+
 ## Light
 
-**Sunlight**: The light in the Scenic track style, from the true position of the sun at the circuit at the current playback time. It assumes a clear sky, whatever the weather was. The Simple style has the same plain light for every race.
+**Sunlight**: The light in the Scenic track style, from the true position of the sun at the circuit at the current playback time. The sky is clear unless the race's weather data has rain nearby in time, so a dry race with an overcast sky still looks sunny. The Simple style has the same plain light for every race.
 _Avoid_: day mode, night mode
 
 **Floodlighting**: The even light along the track when the sun is low or down. It comes on by the height of the sun, not by a list of night races. Its lamps are not drawn, because the data does not say where they stand.

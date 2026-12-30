@@ -768,6 +768,40 @@ def build_status_intervals(
     return merged
 
 
+# Rain from before the start leaves a wet track, and rain after the finish sends its clouds ahead.
+WEATHER_BEFORE = 3600
+WEATHER_AFTER = 900
+WEATHER_FIELDS = {
+    "rain": "rainfall",
+    "air": "air_temperature",
+    "track": "track_temperature",
+    "wind": "wind_speed",
+    "windFrom": "wind_direction",
+}
+
+
+def build_weather(rows: list[dict[str, Any]], t0: datetime, duration: int) -> list[dict[str, Any]]:
+    """The weather station's samples, about one a minute, on the race clock."""
+    samples: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        time = round(seconds_between(row["date"], t0))
+        if not -WEATHER_BEFORE <= time <= duration + WEATHER_AFTER:
+            continue
+        values = {name: row.get(field) for name, field in WEATHER_FIELDS.items()}
+        if any(value is None for value in values.values()):
+            continue
+        # The track sensor sometimes drops to exactly zero for one sample.
+        if values["track"] == 0 and values["air"] > 5:
+            continue
+        samples[time] = {
+            "time": time,
+            **values,
+            "rain": bool(values["rain"]),
+            "windFrom": values["windFrom"] % 360,
+        }
+    return [samples[time] for time in sorted(samples)]
+
+
 def status_at(intervals: list[dict[str, Any]], t: float) -> int:
     for interval in intervals:
         if interval["start"] <= t < interval["end"]:
@@ -1127,6 +1161,7 @@ def export_race(
     pits = client.get("/v1/pit", {"session_key": session_key})
     feed_stints = client.get("/v1/stints", {"session_key": session_key})
     race_control = client.get("/v1/race_control", {"session_key": session_key})
+    weather = client.get("/v1/weather", {"session_key": session_key})
     results = client.get("/v1/session_result", {"session_key": session_key})
     result_info = {row["driver_number"]: row for row in results}
     dnf = {
@@ -1347,7 +1382,7 @@ def export_race(
     }
 
     payload = {
-        "version": 6,
+        "version": 7,
         "meta": meta,
         "time": {
             "start": t0.isoformat(),
@@ -1363,6 +1398,7 @@ def export_race(
         "stewards": stewards,
         "fastestLaps": fastest_laps,
         "status": status_intervals,
+        "weather": build_weather(weather, t0, duration),
     }
     warnings = data_warnings(payload)
     if warnings:
