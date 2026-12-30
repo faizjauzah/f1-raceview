@@ -1,5 +1,6 @@
 import { TimingBadges } from '@/components/TimingBadges'
-import { indexAt, isActive, TYRES } from '@/lib/data'
+import { indexAt, TYRES } from '@/lib/data'
+import { isActive } from '@/lib/drivers'
 import { usePlaybackSnapshot } from '@/lib/playback'
 import type { RaceData } from '@/types'
 

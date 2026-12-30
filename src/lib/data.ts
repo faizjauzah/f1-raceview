@@ -208,15 +208,6 @@ export function eventDrivers(item: FeedItem) {
   return [item.driver]
 }
 
-export function isActive(driver: DriverData, time: number) {
-  return time >= driver.first && time <= driver.last
-}
-
-/** True only once the car has retired, so the replay does not reveal it early. */
-export function isOut(driver: DriverData, time: number) {
-  return time > driver.last
-}
-
 /** A pit stop's race time is the pit exit, so the stop covers the time before it. */
 export function isInPit(race: RaceData, code: string, time: number) {
   return race.pits.some(

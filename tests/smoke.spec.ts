@@ -543,6 +543,116 @@ test('clearing the followed driver in the lap chart leaves follow', async ({ pag
   )
 })
 
+for (const [name, viewport] of [
+  ['desktop', { width: 1440, height: 900 }],
+  ['a phone', { width: 390, height: 844 }],
+  ['the smallest phone', { width: 320, height: 568 }],
+] as const) {
+  test(`shows the tyre chart and seeks to a lap on ${name}`, async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 })
+    await selectRace(page, /2024 · Bahrain Grand Prix/)
+    await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+
+    await page.getByRole('button', { name: 'Tyres', exact: true }).click()
+    const chart = page.getByRole('region', { name: 'Tyre chart' })
+    await expect(chart).toBeVisible()
+    await expect(page.locator('canvas')).toBeHidden()
+
+    // Everyone is on the first lap of their first set, so nothing is given away.
+    const rows = chart.getByRole('button', { name: /, P\d+/ })
+    await expect(rows).toHaveCount(20)
+    const ver = chart.getByRole('button', { name: /^VER/ })
+    await expect(ver).toHaveAccessibleName('VER, P1: Soft, lap 1, 3 laps old when fitted')
+    await expect(chart.locator('[data-tyre-bar]')).toHaveCount(20)
+
+    // Lap 20 starts for the leader after his first stop, on lap 17.
+    await chart.getByRole('button', { name: 'Go to lap 20' }).click()
+    await expect(page.getByTestId('playback-bar')).toContainText('20 / 57')
+    await expect(ver).toHaveAccessibleName(
+      'VER, P1: Soft, laps 1–17, 3 laps old when fitted; Hard, laps 18–20',
+    )
+
+    // A click on a row or its bar selects the driver; a second click, or Escape, clears it.
+    const status = page.getByTestId('a11y-status')
+    const details = chart.getByTestId('tyre-details')
+    await ver.click()
+    await expect(status).toContainText('Driver VER selected')
+    await expect(ver).toHaveAttribute('aria-pressed', 'true')
+    await expect(details).toContainText('Soft · laps 1–17 · 3 laps old when fitted')
+    await expect(details).toContainText('Hard · laps 18–20')
+    await ver.click()
+    await expect(status).toContainText('No driver selected')
+    await expect(details).not.toContainText('laps 1–17')
+    await ver.locator('[data-tyre-bar]').first().click()
+    await expect(status).toContainText('Driver VER selected')
+    await page.keyboard.press('Escape')
+    await expect(status).toContainText('No driver selected')
+
+    // Hovering a bar shows its details, with the age of a set that was not new.
+    await seek(page, 5506)
+    await expect(ver).toHaveAccessibleName(
+      'VER, P1: Soft, laps 1–17, 3 laps old when fitted; Hard, laps 18–37; Soft, laps 38–57',
+    )
+    await page.mouse.move(0, 0)
+    await ver.locator('[data-tyre-bar]').first().hover()
+    await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
+      'Soft · laps 1–17 · 3 laps old when fitted',
+    )
+
+    // The last row can be reached, is big enough to tap, and the lap numbers stay in view.
+    const last = rows.last()
+    await last.click()
+    await expect(last).toHaveAttribute('aria-pressed', 'true')
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(chart.getByRole('button', { name: 'Go to lap 50' })).toBeInViewport({ ratio: 1 })
+    expect((await last.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+
+    // Seeking back takes the later stints away again.
+    await seek(page, 0)
+    await expect(ver).toHaveAccessibleName('VER, P1: Soft, lap 1, 3 laps old when fitted')
+    await expect(chart.locator('[data-tyre-bar]')).toHaveCount(20)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      viewport.width,
+    )
+    await seek(page, 4000)
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `test-results/tyre-chart-${viewport.width}.png` })
+
+    await page.getByRole('button', { name: 'Simple' }).click()
+    await expect(page.locator('canvas')).toBeVisible()
+    await expect(chart).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+}
+
+test('clearing the followed driver in the tyre chart leaves follow', async ({ page }) => {
+  await page.goto('/')
+  await selectRace(page, /2024 · Bahrain Grand Prix/)
+  await expect(page.getByText('Sakhir')).toBeVisible({ timeout: 30_000 })
+  await seek(page, 1800)
+  const timing = page.getByRole('complementary', { name: 'Live timing' })
+  await timing.getByRole('button', { name: /VER/ }).first().click()
+  await expect(page.getByRole('button', { name: 'Follow selected driver' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+
+  await page.getByRole('button', { name: 'Tyres', exact: true }).click()
+  await page.getByRole('region', { name: 'Tyre chart' }).getByRole('button', { name: /^VER/ }).click()
+  await expect(page.getByTestId('a11y-status')).toContainText('No driver selected')
+  await expect(page.getByRole('button', { name: 'Free view' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
 test('the splash over the track fades by itself', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('splash')).toBeVisible()
