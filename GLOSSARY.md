@@ -155,6 +155,14 @@ _Avoid_: pit boxes (the places on the pit lane where the cars stop)
 **Barrier**: The wall drawn on both sides of the track, behind any gravel trap or runoff. Its position is approximate, because the map data does not cover real barriers reliably.
 _Avoid_: guard rail, fence
 
+## Light
+
+**Sunlight**: The light in the Scenic track style, from the true position of the sun at the circuit at the current playback time. It assumes a clear sky, whatever the weather was. The Simple style has the same plain light for every race.
+_Avoid_: day mode, night mode
+
+**Floodlighting**: The even light along the track when the sun is low or down. It comes on by the height of the sun, not by a list of night races. Its lamps are not drawn, because the data does not say where they stand.
+_Avoid_: street lights, stadium lights
+
 **Driver marker**: The clickable dot and code label that represent a driver on the 3D track. Clicking one makes that driver the followed driver.
 _Avoid_: dot, car dot
 

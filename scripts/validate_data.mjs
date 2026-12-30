@@ -222,13 +222,17 @@ check(
 const isPlace = (place, size) => place?.length === size && place.every(Number.isFinite)
 for (const id of files) {
   const file = join(sceneryDir, `${id}.json`)
-  const { street, pit, gravel, stands, buildings, trees } = JSON.parse(readFileSync(file, 'utf8'))
+  const { location, street, pit, gravel, stands, buildings, trees } = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `scenery/${id}.json:`
   const outlines = (list, size) =>
     Array.isArray(list) &&
     list.every((ring) => ring?.length >= 3 && ring.every((place) => isPlace(place, size)))
   check(statSync(file).size < 250_000, `${prefix} larger than 250 kB`)
   check(circuits.has(id), `${prefix} no race at this circuit`)
+  check(
+    isPlace(location, 2) && Math.abs(location[0]) <= 90 && Math.abs(location[1]) <= 180,
+    `${prefix} invalid location`,
+  )
   check(typeof street === 'boolean', `${prefix} missing street flag`)
   check(outlines(gravel, 2), `${prefix} invalid gravel trap`)
   check(outlines(stands, 3), `${prefix} invalid grandstand`)

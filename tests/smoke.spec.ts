@@ -646,6 +646,70 @@ test.describe('scenery', () => {
     expect(errors).toEqual([])
   })
 
+  test('the light follows the sun in the scenic style, and never changes in the simple one', async ({ page }) => {
+    // Loads three races, and draws two of them with their scenery.
+    test.slow()
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    /** The mean brightness of the sky and of the land in front of the circuit, from 0 to 255. */
+    const brightness = async () => {
+      const image = (await page.screenshot()).toString('base64')
+      return page.evaluate(async (source) => {
+        const picture = new Image()
+        picture.src = `data:image/png;base64,${source}`
+        await picture.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = picture.width
+        canvas.height = picture.height
+        const context = canvas.getContext('2d')!
+        context.drawImage(picture, 0, 0)
+        const mean = (y: number) => {
+          const { data } = context.getImageData(640, y, 100, 20)
+          return data.reduce((sum, value, index) => (index % 4 === 3 ? sum : sum + value), 0) / (data.length * 0.75)
+        }
+        return { sky: mean(120), land: mean(660) }
+      }, image)
+    }
+    const credit = page.getByRole('link', { name: '© OpenStreetMap contributors' })
+    /** Opens a race and waits until nothing covers it. */
+    const open = async (query: string) => {
+      await page.goto(`/?race=${query}`)
+      await expect(page.getByTestId('splash')).toBeVisible()
+      await expect(page.getByTestId('splash')).toHaveCount(0)
+      await expect(page.getByTestId('loading')).toHaveCount(0)
+    }
+
+    await open('silverstone-2025&t=1000')
+    await expect(credit).toBeVisible()
+    const day = await brightness()
+    expect(day.sky).toBeGreaterThan(110)
+    expect(day.land).toBeGreaterThan(50)
+    await page.getByRole('button', { name: 'Simple' }).click()
+    await expect(credit).toBeHidden()
+    const simpleDay = await brightness()
+
+    await open('las-vegas-2025&t=1000')
+    const simpleNight = await brightness()
+    expect(Math.abs(simpleNight.sky - simpleDay.sky)).toBeLessThan(1)
+    expect(Math.abs(simpleNight.land - simpleDay.land)).toBeLessThan(1)
+    await page.getByRole('button', { name: 'Scenic' }).click()
+    await expect(credit).toBeVisible()
+    await expect.poll(async () => (await brightness()).sky).toBeLessThan(60)
+
+    // Abu Dhabi starts before sunset and ends in the dark; seeking back brings the light back.
+    await open('yas-marina-circuit-2025&t=1')
+    await expect(credit).toBeVisible()
+    await expect.poll(async () => (await brightness()).sky).toBeGreaterThan(90)
+    await seek(page, 5000)
+    await expect.poll(async () => (await brightness()).sky).toBeLessThan(60)
+    await seek(page, 1)
+    await expect.poll(async () => (await brightness()).sky).toBeGreaterThan(90)
+    expect(errors).toEqual([])
+  })
+
   test('a barrier fades where it hides the road, and only there', async ({ page }) => {
     // Into turn 3 of Singapore, where the inside wall stands in front of the road after the turn.
     await page.goto('/?race=singapore-2025&t=1860')
@@ -669,12 +733,13 @@ test.describe('scenery', () => {
         [image, places] as const,
       )
     }
-    // The top of the inside wall with the road behind it, its foot, and the wall across the road.
-    const places = [{ x: 400, y: 470 }, { x: 400, y: 488 }, { x: 400, y: 410 }]
+    // Open road, the top of the inside wall with the road behind it, its foot, and the wall across the road.
+    const places = [{ x: 400, y: 440 }, { x: 400, y: 470 }, { x: 400, y: 488 }, { x: 400, y: 410 }]
     await expect
       .poll(async () => {
-        const [road, foot, across] = await brightness(places)
-        return { road: road < 60, foot: foot > 85, across: across > 85 }
+        const [open, road, foot, across] = await brightness(places)
+        // Under the floodlighting the road is lighter than the walls.
+        return { road: open - road < 12, foot: open - foot > 15, across: open - across > 15 }
       })
       .toEqual({ road: true, foot: true, across: true })
   })

@@ -9,6 +9,7 @@ import { DataWarning } from '@/components/DataWarning'
 import { MapCamera } from '@/components/MapCamera'
 import type { MapCameraHandle } from '@/components/MapCamera'
 import { Scenery } from '@/components/Scenery'
+import { Sunlight } from '@/components/Sunlight'
 import type { CameraMode } from '@/lib/camera'
 import {
   formatLapTime,
@@ -34,6 +35,7 @@ import {
 } from '@/lib/scene'
 import { layScenery, pitShift } from '@/lib/scenery'
 import type { PitLane } from '@/lib/scenery'
+import type { Light } from '@/lib/sunlight'
 import type { DriverData, HighlightEvent, RaceData, SceneryData, TrackStyle } from '@/types'
 
 type RaceViewportProps = {
@@ -84,6 +86,9 @@ export function RaceViewport({
   // The Simple style hides the scenery but keeps it: building it again makes the view stutter.
   const scenic = trackStyle === 'scenic' && layout !== null
   const lane = (scenic && layout.lane) || null
+  const light = useRef<Light | null>(null)
+  // By day the scene is bright, so the text on it needs a darker background.
+  const panel = scenic ? 'bg-zinc-950/85' : 'bg-zinc-950/70'
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const [splash, setSplash] = useState(true)
   const [turn, setTurn] = useState<string | null>(null)
@@ -109,20 +114,24 @@ export function RaceViewport({
         frameloop={visible ? 'always' : 'never'}
         camera={{ position: overviewPosition(), fov: CAMERA_FOV, near: 0.1, far: 700 }}
         dpr={[1, 2]}
+        shadows="percentage"
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         // The camera handles every touch, so the browser must not scroll or zoom the page.
         style={{ touchAction: 'none' }}
       >
         <color attach="background" args={['#09090b']} />
-        <Sky />
-        <fog attach="fog" args={['#09090b', 320, 900]} />
-        <ambientLight intensity={0.85} />
-        <hemisphereLight args={['#d4d4d8', '#18181b', 0.55]} />
-        <directionalLight position={[60, 120, 40]} intensity={1.1} />
-        <pointLight position={[0, 70, 0]} intensity={0.5} color="#e4e4e7" />
+        <PlainSky visible={!scenic} />
+        <Sunlight
+          race={race}
+          store={store}
+          location={scenery?.location ?? null}
+          layout={layout}
+          scenic={scenic}
+          lightRef={light}
+        />
 
         <Track samples={samples} transform={transform} curtain={!scenic} outline={scenic && cameraMode !== 'follow'} />
-        {layout && <Scenery layout={layout} visible={scenic} follow={cameraMode === 'follow'} />}
+        {layout && <Scenery layout={layout} visible={scenic} follow={cameraMode === 'follow'} lightRef={light} />}
         <StartFinish track={race.track} transform={transform} narrow={lane !== null} />
         <CornerLabels
           track={race.track}
@@ -185,7 +194,7 @@ export function RaceViewport({
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between p-3 sm:p-4">
         <div className="flex flex-col items-start gap-2">
-          <div className="rounded-md border border-zinc-800/70 bg-zinc-950/70 px-3 py-2 backdrop-blur">
+          <div className={`rounded-md border border-zinc-800/70 px-3 py-2 backdrop-blur ${panel}`}>
             <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">Track</div>
             <div className="text-[14px] font-medium text-zinc-200">
               {race.meta.circuitName}
@@ -197,7 +206,7 @@ export function RaceViewport({
           </div>
           <DataWarning meta={race.meta} />
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-zinc-800/70 bg-zinc-950/70 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-zinc-500 backdrop-blur">
+        <div className={`flex items-center gap-2 rounded-full border border-zinc-800/70 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-zinc-500 backdrop-blur ${panel}`}>
           <span className={`size-1.5 rounded-full ${statusMeta.dot}`} />
           {statusMeta.short}
         </div>
@@ -207,7 +216,7 @@ export function RaceViewport({
         {cameraMode === 'follow' ? (
           <CarTelemetry race={race} selectedDriver={selectedDriver} />
         ) : (
-          <div className="rounded border border-zinc-800/60 bg-zinc-950/60 px-3 py-1.5 text-[11px] text-zinc-500 backdrop-blur">
+          <div className={`rounded border border-zinc-800/60 px-3 py-1.5 text-[11px] text-zinc-500 backdrop-blur ${scenic ? panel : 'bg-zinc-950/60'}`}>
             <div className="pointer-coarse:hidden">
               Drag to move · scroll to zoom · right-drag to rotate
             </div>
@@ -225,7 +234,9 @@ export function RaceViewport({
             </div>
           </div>
         )}
-        <div className="flex flex-col items-end gap-1 text-right text-[11px] text-zinc-500">
+        <div
+          className={`flex flex-col items-end gap-1 text-right text-[11px] ${scenic ? `rounded px-2 py-1 text-zinc-400 ${panel}` : 'text-zinc-500'}`}
+        >
           <div className="hidden sm:block">
             {race.track.corners.length} turns · {race.drivers.length} drivers
           </div>
@@ -256,7 +267,8 @@ function DrawnSignal({ onDrawn }: { onDrawn: () => void }) {
   return null
 }
 
-function Sky() {
+/** The dark sky and the ground grid of the Simple style. */
+function PlainSky({ visible }: { visible: boolean }) {
   const mesh = useRef<THREE.Mesh>(null)
   const material = useMemo(
     () =>
@@ -331,7 +343,7 @@ function Sky() {
   })
 
   return (
-    <mesh ref={mesh} material={material} renderOrder={-1} frustumCulled={false}>
+    <mesh ref={mesh} material={material} renderOrder={-1} frustumCulled={false} visible={visible}>
       <sphereGeometry args={[600, 32, 16]} />
     </mesh>
   )
@@ -469,7 +481,7 @@ function Track({
 
   return (
     <group>
-      <mesh geometry={road} receiveShadow>
+      <mesh geometry={road} castShadow receiveShadow>
         <meshStandardMaterial
           color="#2a2a31"
           emissive="#0b0b0e"
@@ -496,7 +508,7 @@ function Track({
         </mesh>
       ))}
       {bridge && (
-        <mesh geometry={bridge}>
+        <mesh geometry={bridge} castShadow receiveShadow>
           <meshStandardMaterial color="#71717a" roughness={0.9} side={THREE.DoubleSide} />
         </mesh>
       )}
@@ -567,15 +579,15 @@ function StartFinish({
         <planeGeometry args={[transform.halfWidth * (narrow ? 2 : 2.4), 2.4]} />
         <meshBasicMaterial map={texture} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[-post, 2.4, 0]}>
+      <mesh position={[-post, 2.4, 0]} castShadow>
         <boxGeometry args={[0.12, 4.8, 0.12]} />
         <meshStandardMaterial color="#71717a" />
       </mesh>
-      <mesh position={[post, 2.4, 0]}>
+      <mesh position={[post, 2.4, 0]} castShadow>
         <boxGeometry args={[0.12, 4.8, 0.12]} />
         <meshStandardMaterial color="#71717a" />
       </mesh>
-      <mesh position={[0, 4.8, 0]}>
+      <mesh position={[0, 4.8, 0]} castShadow>
         <boxGeometry args={[post * 2 + 0.2, 0.28, 0.18]} />
         <meshStandardMaterial color="#a1a1aa" />
       </mesh>

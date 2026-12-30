@@ -9,6 +9,8 @@ export type Place = { x: number; z: number }
 const GROUND_GAP = 0.12
 /** Distance from the track, in scene units, where the land is halfway down to its lowest level. */
 const LAND_FALL = 14
+/** The colour of the land where nothing else is on it. */
+export const GRASS = '#485745'
 /** Half the size of the finely modelled land around the circuit. */
 export const LAND_SIZE = 62
 
