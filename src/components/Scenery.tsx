@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Buildings } from '@/components/Buildings'
@@ -8,6 +9,7 @@ import {
   barrierPieces,
   GARAGE_DEPTH,
   GARAGE_GAP,
+  GRASS,
   kerbRuns,
   LAND_SIZE,
   LANE_DROP,
@@ -16,6 +18,7 @@ import {
   roadSides,
 } from '@/lib/scenery'
 import type { Land, Layout, PitLane } from '@/lib/scenery'
+import type { Light } from '@/lib/sunlight'
 import { fadingMaterials, makeTrackMask } from '@/lib/trackMask'
 import type { TrackMask } from '@/lib/trackMask'
 
@@ -33,7 +36,6 @@ const GARAGES = 20
 const BARRIER_GHOST = 0.2
 const GHOST = 0.07
 
-const GRASS = '#29382d'
 const GRAVEL = '#8a7a5c'
 const RUNOFF = '#565963'
 const TREE_COLORS = ['#456b50', '#3b5c45', '#527a5a', '#42603f'].map((color) => new THREE.Color(color))
@@ -304,14 +306,26 @@ type Materials = ReturnType<typeof fadingMaterials>
 
 /** A mesh that fades where it stands in front of the road. */
 function Fading({ geometry, materials }: { geometry: THREE.BufferGeometry; materials: Materials }) {
-  return materials.map((material) => (
-    <mesh key={material.uuid} geometry={geometry} material={material} />
+  // Drawn twice, but one of them is enough for the shadow.
+  return materials.map((material, index) => (
+    <mesh
+      key={material.uuid}
+      geometry={geometry}
+      material={material}
+      castShadow={index === 0}
+      receiveShadow
+    />
   ))
 }
 
-type TreesProps = { trees: Layout['trees']; land: Land; material: THREE.Material }
+type TreesProps = {
+  trees: Layout['trees']
+  land: Land
+  material: THREE.Material
+  castShadow: boolean
+}
 
-function Trees({ trees, land, material }: TreesProps) {
+function Trees({ trees, land, material, castShadow }: TreesProps) {
   const mesh = useRef<THREE.InstancedMesh>(null)
 
   useLayoutEffect(() => {
@@ -338,6 +352,8 @@ function Trees({ trees, land, material }: TreesProps) {
       ref={mesh}
       args={[undefined, undefined, trees.length]}
       material={material}
+      castShadow={castShadow}
+      receiveShadow
     >
       <icosahedronGeometry args={[1, 0]} />
     </instancedMesh>
@@ -392,9 +408,11 @@ type SceneryProps = {
   visible: boolean
   /** Whether the camera follows a car, close to the ground. */
   follow: boolean
+  /** The light of the current frame. */
+  lightRef: RefObject<Light | null>
 }
 
-export function Scenery({ layout, visible, follow }: SceneryProps) {
+export function Scenery({ layout, visible, follow, lightRef }: SceneryProps) {
   const parts = useMemo(() => build(layout), [layout])
 
   useEffect(
@@ -413,24 +431,24 @@ export function Scenery({ layout, visible, follow }: SceneryProps) {
   const { pit, materials } = parts
   return (
     <group visible={visible}>
-      <mesh geometry={parts.surface} renderOrder={-1}>
-        <meshLambertMaterial map={parts.paint} vertexColors transparent />
+      <mesh geometry={parts.surface} renderOrder={-1} castShadow receiveShadow>
+        <meshLambertMaterial map={parts.paint} vertexColors transparent shadowSide={THREE.FrontSide} />
       </mesh>
       <Fading geometry={parts.barrier} materials={materials.barrier} />
-      <mesh geometry={parts.sides}>
+      <mesh geometry={parts.sides} receiveShadow>
         <meshLambertMaterial color="#34383a" side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={parts.redKerbs}>
+      <mesh geometry={parts.redKerbs} receiveShadow>
         <meshLambertMaterial color="#b3343a" side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={parts.whiteKerbs}>
+      <mesh geometry={parts.whiteKerbs} receiveShadow>
         <meshLambertMaterial color="#d4d4d8" side={THREE.DoubleSide} />
       </mesh>
       <Fading geometry={parts.walls} materials={materials.walls} />
       <Fading geometry={parts.seats} materials={materials.seats} />
       {pit && (
         <>
-          <mesh geometry={pit.lane}>
+          <mesh geometry={pit.lane} receiveShadow>
             <meshLambertMaterial color="#383840" side={THREE.DoubleSide} />
           </mesh>
           <mesh geometry={pit.laneLines}>
@@ -441,10 +459,16 @@ export function Scenery({ layout, visible, follow }: SceneryProps) {
         </>
       )}
       {layout.buildings.length > 0 && (
-        <Buildings layout={layout} land={parts.land} mask={parts.mask} />
+        <Buildings layout={layout} land={parts.land} mask={parts.mask} lightRef={lightRef} />
       )}
-      {materials.trees.map((material) => (
-        <Trees key={material.uuid} trees={layout.trees} land={parts.land} material={material} />
+      {materials.trees.map((material, index) => (
+        <Trees
+          key={material.uuid}
+          trees={layout.trees}
+          land={parts.land}
+          material={material}
+          castShadow={index === 0}
+        />
       ))}
     </group>
   )

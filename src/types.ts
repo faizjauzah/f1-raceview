@@ -230,6 +230,8 @@ export type FeedItem =
 
 /** What stands around a circuit. Places are feed positions, like the track points. */
 export type SceneryData = {
+  /** Where the circuit is, in degrees. It decides where the sun stands. */
+  location: [latitude: number, longitude: number]
   /** A street circuit: walls beside the road, and no runoff. */
   street: boolean
   /**

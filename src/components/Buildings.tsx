@@ -1,6 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import type { RefObject } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Land, Layout } from '@/lib/scenery'
+import type { Light } from '@/lib/sunlight'
 import { fadingMaterials } from '@/lib/trackMask'
 import type { TrackMask } from '@/lib/trackMask'
 
@@ -10,6 +13,12 @@ const WINDOW_WIDTH = 0.4
 const WINDOW_HEIGHT = 0.36
 /** How much of a building stays visible in front of the track. */
 const GHOST = 0.07
+/** The picture of the lit windows holds this many in both directions, and then repeats. */
+const LIT_WINDOWS = 16
+/** The share of the windows with a light on at night, and how bright they are. */
+const LIT_SHARE = 0.3
+const LIT_STRENGTH = 1.1
+const LIT_COLORS = ['#ffd9a0', '#ffe9c9', '#f4c27a', '#cfe0ff']
 
 /** All buildings in one mesh. Walls and roofs face outwards. */
 function buildingGeometry(buildings: Layout['buildings'], land: Land) {
@@ -29,7 +38,9 @@ function buildingGeometry(buildings: Layout['buildings'], land: Land) {
       (level) => THREE.MathUtils.clamp(mean, level - height * 0.4, level + height) + height,
     )
     const color = COLORS[number % COLORS.length]
-    let along = 0
+    // Starts at another window for each building, so that not all have the same lights on.
+    const [first, row] = [number * 5, (number * 7) % LIT_WINDOWS]
+    let along = first
     corners.forEach((a, index) => {
       const next = (index + 1) % corners.length
       const b = corners[next]
@@ -39,7 +50,8 @@ function buildingGeometry(buildings: Layout['buildings'], land: Land) {
       vertices.push(a.x, aTop, a.z, b.x, bLow, b.z, a.x, aLow, a.z)
       vertices.push(a.x, aTop, a.z, b.x, bTop, b.z, b.x, bLow, b.z)
       const [aRow, bRow] = [(aLow - aTop) / WINDOW_HEIGHT, (bLow - bTop) / WINDOW_HEIGHT]
-      uvs.push(along, 0, end, bRow, along, aRow, along, 0, end, 0, end, bRow)
+      uvs.push(along, row, end, row + bRow, along, row + aRow)
+      uvs.push(along, row, end, row, end, row + bRow)
       for (let vertex = 0; vertex < 6; vertex += 1) colors.push(color.r, color.g, color.b)
       along = end
     })
@@ -80,21 +92,66 @@ function windowTexture() {
   return texture
 }
 
+/** Which windows have a light on at night. The choice means nothing, and is the same on every visit. */
+function litTexture() {
+  const pixels = 16
+  const canvas = document.createElement('canvas')
+  canvas.width = pixels * LIT_WINDOWS
+  canvas.height = pixels * LIT_WINDOWS
+  const context = canvas.getContext('2d')
+  if (context) {
+    context.fillStyle = '#000000'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    for (let index = 0; index < LIT_WINDOWS ** 2; index += 1) {
+      const chance = Math.abs(Math.sin(index * 91.7 + 3.1) * 24634.6345) % 1
+      if (chance > LIT_SHARE) continue
+      context.fillStyle = LIT_COLORS[Math.floor((chance / LIT_SHARE) * LIT_COLORS.length)]
+      context.fillRect(
+        (index % LIT_WINDOWS) * pixels + 3,
+        Math.floor(index / LIT_WINDOWS) * pixels + 4,
+        10,
+        8,
+      )
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(1 / LIT_WINDOWS, 1 / LIT_WINDOWS)
+  texture.anisotropy = 4
+  return texture
+}
+
 function build(layout: Layout, land: Land, mask: TrackMask) {
   const windows = windowTexture()
-  const [solid, ghost] = fadingMaterials(mask, 'around', GHOST, { map: windows, vertexColors: true })
-  return { windows, geometry: buildingGeometry(layout.buildings, land), solid, ghost }
+  const lit = litTexture()
+  const [solid, ghost] = fadingMaterials(mask, 'around', GHOST, {
+    map: windows,
+    vertexColors: true,
+    emissive: '#ffffff',
+    emissiveMap: lit,
+    emissiveIntensity: 0,
+  })
+  return { windows, lit, geometry: buildingGeometry(layout.buildings, land), solid, ghost }
 }
+
+type BuildingMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>
 
 type BuildingsProps = {
   layout: Layout
   land: Land
   mask: TrackMask
+  /** The light of the current frame. */
+  lightRef: RefObject<Light | null>
 }
 
 /** The real buildings around the circuit. They fade where they would hide the track. */
-export function Buildings({ layout, land, mask }: BuildingsProps) {
+export function Buildings({ layout, land, mask, lightRef }: BuildingsProps) {
   const parts = useMemo(() => build(layout, land, mask), [layout, land, mask])
+
+  const solid = useRef<BuildingMesh>(null)
+  const ghost = useRef<BuildingMesh>(null)
 
   useEffect(
     () => () => {
@@ -103,10 +160,17 @@ export function Buildings({ layout, land, mask }: BuildingsProps) {
     [parts],
   )
 
+  useFrame(() => {
+    const strength = (lightRef.current?.floodlighting ?? 0) * LIT_STRENGTH
+    for (const mesh of [solid.current, ghost.current]) {
+      if (mesh) mesh.material.emissiveIntensity = strength
+    }
+  })
+
   return (
     <>
-      <mesh geometry={parts.geometry} material={parts.solid} />
-      <mesh geometry={parts.geometry} material={parts.ghost} />
+      <mesh ref={solid} geometry={parts.geometry} material={parts.solid} castShadow receiveShadow />
+      <mesh ref={ghost} geometry={parts.geometry} material={parts.ghost} receiveShadow />
     </>
   )
 }

@@ -32,7 +32,8 @@ from export_race_data import CACHE_DIR, OUT_DIR, ROOT, log
 SCENERY_DIR = ROOT / "public" / "scenery"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 
-# Roughly the middle of each circuit, by its circuitName. The fit below finds the exact place.
+# Roughly the middle of each circuit, by its circuitName: latitude and longitude. The fit below finds
+# the exact place. The viewer uses it to place the sun.
 CIRCUITS = {
     "Austin": (30.1328, -97.6411),
     "Baku": (40.3725, 49.8450),
@@ -445,6 +446,7 @@ def build_scenery(name: str, track: np.ndarray, races: list[dict[str, Any]]) -> 
         f"{len(trees)} of {available} trees, {'a' if pit else 'no'} pit lane"
     )
     return {
+        "location": [latitude, longitude],
         "street": name in STREET,
         "pit": pit,
         "gravel": gravel,

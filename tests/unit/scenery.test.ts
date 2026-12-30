@@ -6,7 +6,7 @@ import { acrossTrack, barrierPieces, LANE_WIDTH, layScenery, makeLand, nearestPo
 import type { ListedRace, RaceData, RaceMeta, SceneryData } from '../../src/types.ts'
 
 const read = (file: string) => JSON.parse(readFileSync(`public/${file}`, 'utf8'))
-const EMPTY: SceneryData = { street: false, pit: null, gravel: [], stands: [], buildings: [], trees: [] }
+const EMPTY: SceneryData = { location: [0, 0], street: false, pit: null, gravel: [], stands: [], buildings: [], trees: [] }
 
 /** The newest race of every circuit, with its centre line at 900 even steps, as the viewer has it. */
 const circuits = (() => {
