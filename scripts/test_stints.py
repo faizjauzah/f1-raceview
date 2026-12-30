@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from export_race_data import build_pit_stops, build_stints, build_tyre_arrays
+from export_race_data import build_pit_stops, build_stints, build_tyre_arrays, match_tyres
 
 T0 = datetime(2025, 1, 1, tzinfo=timezone.utc)
 LAP = 100
@@ -31,7 +31,7 @@ def visit(lap, feed_lap=None, lane=LANE, exit_after_line=10):
 
 def stints(rows, pits, laps):
     """The stints as (first lap, last lap, compound code, fitted, tyre age)."""
-    built = build_stints(rows, pits, T0, race(laps))[1]
+    built = build_stints(match_tyres(rows, pits, T0, race(laps)), race(laps))[1]
     return [(s["firstLap"], s["lastLap"], s["tyre"], s["fitted"], s["tyreAge"]) for s in built]
 
 
@@ -97,7 +97,7 @@ class StintTest(unittest.TestCase):
         for line in (310, 2140):
             laps = [1] * 100 + [2] * 100 + [3] * (line - 200) + [4] * (2240 - line) + [5] * 100 + [6]
             pit = visit(3, lane=1840, exit_after_line=1845)
-            [_, after] = build_stints(rows, [pit], T0, {1: laps})[1]
+            [_, after] = build_stints(match_tyres(rows, [pit], T0, {1: laps}), {1: laps})[1]
             self.assertEqual((after["firstLap"], after["fitted"]), (4, 2145))
 
     def test_the_lap_of_a_change_belongs_to_the_set_that_did_most_of_it(self):
@@ -118,6 +118,27 @@ class StintTest(unittest.TestCase):
         # Monaco 2024: the tyres of the aborted start.
         rows = feed((1, 0, "MEDIUM", 0), (1, 78, "HARD", 0))
         self.assertEqual(stints(rows, [], 78), [(1, 78, 3, 0, 0)])
+
+    def test_a_dropped_feed_stint_on_the_same_set_still_takes_its_visit(self):
+        # Melbourne 2025, Bortoleto: his lap 4 visit was behind the safety car, and he
+        # changed to mediums on lap 33.
+        rows = feed(
+            (1, 1, "INTERMEDIATE", 0), (2, 2, "INTERMEDIATE", 2), (3, 2, "INTERMEDIATE", 2),
+            (3, 3, "INTERMEDIATE", 3), (4, 3, "INTERMEDIATE", 3), (4, 43, "MEDIUM", 0),
+            (44, 46, "INTERMEDIATE", 0),
+        )
+        pits = [visit(2), visit(3), visit(4), visit(33), visit(44)]
+        self.assertEqual(
+            stints(rows, pits, 46),
+            [(1, 33, 4, 0, 0), (34, 44, 2, 3310, 0), (45, 46, 4, 4410, 0)],
+        )
+        self.assertEqual([same for *_, same in stops(rows, pits, 46)], [True] * 3 + [False] * 2)
+
+    def test_a_set_that_did_less_than_half_of_the_first_lap_has_no_stint(self):
+        rows = feed((1, 1, "MEDIUM", 0), (2, 30, "HARD", 0))
+        self.assertEqual(
+            stints(rows, [visit(0, exit_after_line=30)], 30), [(1, 30, 3, 0, 0)]
+        )
 
     def test_stints_stop_at_the_last_lap_of_the_driver(self):
         # A lapped car: the feed goes on after the winner's flag.
@@ -140,7 +161,8 @@ def stops(rows, pits, laps):
     """The pit stops as (lap, compound before, compound after, same set)."""
     duration = laps * LAP
     location = {1: {axis: [0] * (duration + 1) for axis in "xyz"}}
-    built = build_pit_stops(pits, T0, rows, {1: "VER"}, location, duration, race(laps))
+    tyres = match_tyres(rows, pits, T0, race(laps))
+    built = build_pit_stops(tyres, {1: "VER"}, location, duration)
     return [(s["lap"], s["compoundFrom"], s["compoundTo"], s["sameSet"]) for s in built]
 
 
@@ -176,6 +198,15 @@ class PitStopTyreTest(unittest.TestCase):
             stops(rows, [visit(20), visit(30)], 40),
             [(20, "HARD", "SOFT", False), (30, None, None, None)],
         )
+
+    def test_the_same_set_one_lap_after_the_lap_of_the_feed(self):
+        # Melbourne 2026, Bottas.
+        rows = feed((1, 11, "HARD", 0), (12, 16, "HARD", 12))
+        self.assertEqual(stops(rows, [visit(13)], 16), [(13, "HARD", "HARD", True)])
+
+    def test_a_late_visit_goes_to_a_change_before_the_same_set(self):
+        rows = feed((1, 11, "HARD", 0), (12, 13, "HARD", 12), (14, 20, "SOFT", 0))
+        self.assertEqual(stops(rows, [visit(13)], 20), [(13, "HARD", "SOFT", False)])
 
     def test_an_unknown_compound_is_null(self):
         rows = feed((1, 3, "SOFT", 0), (4, 5, "UNKNOWN", 0))
