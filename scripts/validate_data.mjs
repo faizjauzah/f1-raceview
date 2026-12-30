@@ -66,7 +66,7 @@ for (const meta of races) {
     `${prefix} status must end at race duration`,
   )
 
-  // The feed can have no weather at all; the replay then shows a clear sky and no numbers.
+  // The times are the exporter's WEATHER_BEFORE and WEATHER_AFTER. The feed can have no weather at all; the replay then shows a clear sky and no numbers.
   check(Array.isArray(race.weather), `${prefix} missing weather`)
   const weather = race.weather ?? []
   if (weather.length === 0) console.warn(`${meta.id}: no weather`)

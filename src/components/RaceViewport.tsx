@@ -40,8 +40,8 @@ import { layScenery, pitShift } from '@/lib/scenery'
 import type { PitLane } from '@/lib/scenery'
 import type { Light } from '@/lib/sunlight'
 import { raceWeather } from '@/lib/weather'
-import { roadShine, wettable } from '@/lib/wetRoad'
-import type { RoadShine } from '@/lib/wetRoad'
+import { makeWetTrack, wettable } from '@/lib/wetTrack'
+import type { WetTrack } from '@/lib/wetTrack'
 import type { DriverData, HighlightEvent, RaceData, SceneryData, TrackStyle } from '@/types'
 
 type RaceViewportProps = {
@@ -94,7 +94,7 @@ export function RaceViewport({
   const lane = (scenic && layout.lane) || null
   const light = useRef<Light | null>(null)
   const weather = useMemo(() => raceWeather(race), [race])
-  const shine = useMemo(() => roadShine(), [])
+  const wetTrack = useMemo(() => makeWetTrack(), [])
   // By day the scene is bright, so the text on it needs a darker background.
   const panel = scenic ? 'bg-zinc-950/85' : 'bg-zinc-950/70'
   // In a low track view the telemetry of the follow view leaves room for the name and the time only.
@@ -142,7 +142,7 @@ export function RaceViewport({
           layout={layout}
           scenic={scenic}
           lightRef={light}
-          shine={shine}
+          wetTrack={wetTrack}
         />
         <Rain race={race} store={store} weather={weather} scenic={scenic} lightRef={light} />
 
@@ -151,7 +151,7 @@ export function RaceViewport({
           transform={transform}
           curtain={!scenic}
           outline={scenic && cameraMode !== 'follow'}
-          shine={shine}
+          wetTrack={wetTrack}
         />
         {layout && (
           <Scenery
@@ -159,7 +159,7 @@ export function RaceViewport({
             visible={scenic}
             follow={cameraMode === 'follow'}
             lightRef={light}
-            shine={shine}
+            wetTrack={wetTrack}
           />
         )}
         <StartFinish track={race.track} transform={transform} narrow={lane !== null} />
@@ -417,7 +417,7 @@ function Track({
   transform,
   curtain: showCurtain,
   outline,
-  shine,
+  wetTrack,
 }: {
   samples: TrackSample[]
   transform: SceneTransform
@@ -426,7 +426,7 @@ function Track({
   /** Whether the edge lines show faintly through hills in front of the track. */
   outline: boolean
   /** How wet the road is. */
-  shine: RoadShine
+  wetTrack: WetTrack
 }) {
   const surface = useMemo(
     () =>
@@ -438,9 +438,9 @@ function Track({
           metalness: 0.15,
           side: THREE.DoubleSide,
         }),
-        shine,
+        wetTrack,
       ),
-    [shine],
+    [wetTrack],
   )
   useEffect(() => () => surface.dispose(), [surface])
   const { road, edges, curtain, bridge } = useMemo(() => {

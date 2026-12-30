@@ -21,8 +21,8 @@ import type { Land, Layout, PitLane } from '@/lib/scenery'
 import type { Light } from '@/lib/sunlight'
 import { fadingMaterials, makeTrackMask } from '@/lib/trackMask'
 import type { TrackMask } from '@/lib/trackMask'
-import { wettable } from '@/lib/wetRoad'
-import type { RoadShine } from '@/lib/wetRoad'
+import { wettable } from '@/lib/wetTrack'
+import type { WetTrack } from '@/lib/wetTrack'
 
 // Sizes in scene units. Heights are exaggerated to match the track, which is drawn too wide.
 const BARRIER_HEIGHT = 0.24
@@ -413,14 +413,14 @@ type SceneryProps = {
   /** The light of the current frame. */
   lightRef: RefObject<Light | null>
   /** How wet the pit lane is. */
-  shine: RoadShine
+  wetTrack: WetTrack
 }
 
-export function Scenery({ layout, visible, follow, lightRef, shine }: SceneryProps) {
+export function Scenery({ layout, visible, follow, lightRef, wetTrack }: SceneryProps) {
   const parts = useMemo(() => build(layout), [layout])
   const laneMaterial = useMemo(
-    () => wettable(new THREE.MeshLambertMaterial({ color: '#383840', side: THREE.DoubleSide }), shine),
-    [shine],
+    () => wettable(new THREE.MeshLambertMaterial({ color: '#383840', side: THREE.DoubleSide }), wetTrack),
+    [wetTrack],
   )
   useEffect(() => () => laneMaterial.dispose(), [laneMaterial])
 

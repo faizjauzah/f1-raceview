@@ -17,6 +17,7 @@ const FALL = 26
 const REAL_FALL = 8
 /** How long a drop is drawn, in seconds of its fall. */
 const STREAK = 0.022
+const WHITE = new THREE.Color('#ffffff')
 
 function dropGeometry() {
   const places = new Float32Array(DROPS * 6)
@@ -122,5 +123,3 @@ export function Rain({ race, store, weather, scenic, lightRef }: RainProps) {
 
   return <lineSegments ref={lines} geometry={geometry} material={material} frustumCulled={false} visible={false} />
 }
-
-const WHITE = new THREE.Color('#ffffff')

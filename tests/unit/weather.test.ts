@@ -107,7 +107,15 @@ test('a race without weather has a clear sky', () => {
   assert.deepEqual([cloud(at(10)), rain(at(10)), wet(at(10))], [0, 0, 0])
 })
 
-test('the real wet races are wet when they were, and the weather never jumps', () => {
+test('rain after the finish only clouds a race that had rain itself', () => {
+  // Montreal 2025 and Miami 2026 stayed dry to the flag. Interlagos 2026 finished between two showers.
+  const atFinish = (id: string) => raceWeather(real(id)).cloud(real(id).time.duration)
+  assert.equal(atFinish('montreal-2025'), 0)
+  assert.equal(atFinish('miami-2026'), 0)
+  assert.equal(atFinish('interlagos-2026'), 1)
+})
+
+test('the track is wet when it was in real races with rain, and the weather never jumps', () => {
   const melbourne = raceWeather(real('melbourne-2025'))
   // Wet at the start, dry enough for slicks after an hour and a quarter, and then the late shower.
   assert.equal(melbourne.wet(0), 1)

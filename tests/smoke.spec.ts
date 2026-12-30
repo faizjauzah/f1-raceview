@@ -724,9 +724,9 @@ for (const [name, viewport] of [
     await page.setViewportSize(viewport)
     await page.goto('/?race=silverstone-2025')
     const weather = page.getByTestId('weather')
-    await expect(weather).toHaveText(/Air 18°C\s*Track 26°C\s*Wind 5 km\/h E$/)
+    await expect(weather).toHaveText(/Air 18°C\s*Track 26°C\s*Wind 5 km\/h from E$/)
     await seek(page, 1500)
-    await expect(weather).toHaveText(/Air 18°C\s*Track 21°C\s*Wind 16 km\/h NE$/)
+    await expect(weather).toHaveText(/Air 18°C\s*Track 21°C\s*Wind 16 km\/h from NE$/)
 
     // Also beside the longest name of a circuit, and over the telemetry of the follow view.
     await page.goto('/?race=yas-marina-circuit-2025')

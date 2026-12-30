@@ -163,7 +163,7 @@ _Avoid_: guard rail, fence
 **Rain**: Whether the circuit's weather station measured rain, about once a minute. The feed does not say how hard it rained, or whether it was cloudy: the grey sky of the Scenic style comes with the rain and is an estimate.
 _Avoid_: wet race (rain and a wet track can come apart)
 
-**Wet track**: A track surface with water on it, drawn darker and shinier in the Scenic style. The feed does not measure it, so it is estimated from the rain and from the share of cars on intermediate or wet tyres. It dries slowly after the rain, and can be wet in a race whose data has no rain.
+**Wet track**: A track surface with water on it, drawn darker and shinier in the Scenic style. The feed does not measure it, so it is estimated from the rain and from the share of cars on intermediate or wet tyres. It stays wet while the cars are on those tyres and then dries slowly, so it can be wet long after the rain, or in a race whose data has no rain.
 _Avoid_: rain (for the surface)
 
 **Air temperature** and **track temperature**: What the weather station measured in the air and on the track's surface, in °C.

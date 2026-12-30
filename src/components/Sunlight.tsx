@@ -9,7 +9,7 @@ import type { Layout } from '@/lib/scenery'
 import { lightAt, momentAt, overcast, sunAt, sunDirection } from '@/lib/sunlight'
 import type { Light, Rgb } from '@/lib/sunlight'
 import type { RaceWeather } from '@/lib/weather'
-import type { RoadShine } from '@/lib/wetRoad'
+import type { WetTrack } from '@/lib/wetTrack'
 import type { RaceData } from '@/types'
 
 /** The light of the Simple style, the same for every race. */
@@ -162,7 +162,7 @@ type SunlightProps = {
   /** Gets the light of each frame, for what shines by itself at night. */
   lightRef: RefObject<Light | null>
   /** Gets how wet the roads are, and the sky they mirror. */
-  shine: RoadShine
+  wetTrack: WetTrack
 }
 
 /**
@@ -177,7 +177,7 @@ export function Sunlight({
   layout,
   scenic,
   lightRef,
-  shine,
+  wetTrack,
 }: SunlightProps) {
   const ambient = useRef<THREE.AmbientLight>(null)
   const heaven = useRef<THREE.HemisphereLight>(null)
@@ -224,7 +224,7 @@ export function Sunlight({
         ;[fog.near, fog.far] = PLAIN.fog
       }
       lightRef.current = null
-      shine.set(0, [0, 0, 0])
+      wetTrack.set(0, [0, 0, 0])
       last.current = { time, shadow: null }
       return
     }
@@ -262,7 +262,7 @@ export function Sunlight({
     sky.glow.value = light.glow
     sky.sun.value.copy(direction)
     sky.clear.value = light.disc
-    shine.set(weather.wet(time), light.horizon)
+    wetTrack.set(weather.wet(time), light.horizon)
     lightRef.current = light
 
     // Nothing in the scenery moves, so the shadows only change with the sun.

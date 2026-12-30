@@ -19,7 +19,9 @@ export function WeatherNumbers({ race, className }: { race: RaceData; className:
       </div>
       <div>
         <span className="[@container(max-width:479px)]:sr-only">Wind </span>
-        {Math.round(reading.wind * 3.6)} km/h {compass(reading.windFrom)}
+        {Math.round(reading.wind * 3.6)} km/h{' '}
+        <span className="[@container(max-width:479px)]:sr-only">from </span>
+        {compass(reading.windFrom)}
       </div>
     </div>
   )

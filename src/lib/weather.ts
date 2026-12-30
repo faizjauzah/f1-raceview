@@ -24,14 +24,14 @@ const DAMP = 0.5
 /** The seconds in which a track gets wet, and in which it dries. */
 const SOAKING = 60
 const DRYING = 15 * 60
-/** The seconds before the start from which the rain still counts. */
+/** The seconds before the start from which the rain still counts: the exporter's WEATHER_BEFORE. */
 const BEFORE = 3600
 
 /** The weather of the Scenic style at a playback time, each from 0 to 1. */
 export type RaceWeather = {
   /** How far clouds cover the sky. */
   cloud: (time: number) => number
-  /** How hard the rain falls. */
+  /** How hard the rain is drawn: the share of the samples around this time that have rain. */
   rain: (time: number) => number
   /** How wet the track is. */
   wet: (time: number) => number
@@ -46,7 +46,10 @@ export function raceWeather({
   drivers,
   time: { step, duration },
 }: Pick<RaceData, 'weather' | 'drivers' | 'time'>): RaceWeather {
-  const showers = weather.filter((sample) => sample.rain).map((sample) => sample.time)
+  const rainy = weather.filter((sample) => sample.rain).map((sample) => sample.time)
+  // A race that stayed dry to the flag keeps its clear sky, even when it rained soon after.
+  const rained = rainy.some((time) => time >= 0 && time <= duration)
+  const showers = rained ? rainy : rainy.filter((time) => time < 0)
 
   const cloud = (time: number) => {
     const nearest = Math.min(...showers.map((shower) => Math.abs(shower - time)))
@@ -56,13 +59,13 @@ export function raceWeather({
 
   const rain = (time: number) => {
     let near = 0
-    let rainy = 0
+    let withRain = 0
     for (const sample of weather) {
       const weight = Math.max(0, 1 - Math.abs(sample.time - time) / SHOWER)
       near += weight
-      if (sample.rain) rainy += weight
+      if (sample.rain) withRain += weight
     }
-    return near > 0 ? rainy / near : 0
+    return near > 0 ? withRain / near : 0
   }
 
   /** The share of the running cars on tyres for a wet track. */

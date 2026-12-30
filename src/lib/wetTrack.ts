@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import type { Rgb } from '@/lib/sunlight'
 
 /** How wet the roads look. One is shared, so that every road changes at once. */
-export type RoadShine = ReturnType<typeof roadShine>
+export type WetTrack = ReturnType<typeof makeWetTrack>
 
-export function roadShine() {
+export function makeWetTrack() {
   const uniforms = { wet: { value: 0 }, wetSky: { value: new THREE.Color() } }
   return {
     uniforms,
@@ -17,9 +17,9 @@ export function roadShine() {
 }
 
 /** Makes a material get darker when it is wet, and mirror the sky where it is seen at a low angle. */
-export function wettable<Material extends THREE.Material>(material: Material, shine: RoadShine) {
+export function wettable<Material extends THREE.Material>(material: Material, wetTrack: WetTrack) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shine.uniforms)
+    Object.assign(shader.uniforms, wetTrack.uniforms)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float wet;\nuniform vec3 wetSky;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - 0.5 * wet;')
