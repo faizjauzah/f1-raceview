@@ -73,6 +73,16 @@ def seconds_between(value: str, start: datetime) -> float:
     return (parse_iso(value) - start).total_seconds()
 
 
+def read_gmt_offset(value: str | None) -> int:
+    """The seconds a circuit's clock is ahead of UTC, from a session's gmt_offset such as "-08:00:00"."""
+    match = re.fullmatch(r"(-?)(\d{2}):(\d{2}):(\d{2})", value or "")
+    if not match:
+        raise RuntimeError(f"No usable GMT offset: {value!r}")
+    sign, hours, minutes, seconds = match.groups()
+    offset = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
+    return -offset if sign else offset
+
+
 class OpenF1Client:
     """Tiny disk-cached OpenF1 client. The API allows ~3 requests/second."""
 
@@ -1109,6 +1119,7 @@ def export_race(
     session_key = session["session_key"]
     log(f"\n== {info.name} ({info.id}) ==")
     log(f"session_key={session_key} circuit={session.get('circuit_short_name')}")
+    gmt_offset = read_gmt_offset(session.get("gmt_offset"))
 
     drivers_rows = client.get("/v1/drivers", {"session_key": session_key})
     laps = client.get("/v1/laps", {"session_key": session_key})
@@ -1336,10 +1347,11 @@ def export_race(
     }
 
     payload = {
-        "version": 5,
+        "version": 6,
         "meta": meta,
         "time": {
             "start": t0.isoformat(),
+            "gmtOffset": gmt_offset,
             "step": STEP,
             "duration": duration,
             "count": duration + 1,

@@ -35,7 +35,7 @@ export function sunAt(moment: number, [latitude, longitude]: [number, number]): 
 }
 
 /** The moment of a playback time, in milliseconds UTC. */
-export function momentAt(time: RaceData['time'], playbackTime: number): number {
+export function momentAt(time: Pick<RaceData['time'], 'start'>, playbackTime: number): number {
   // The feed gives microseconds, and only three decimals are sure to work in every browser.
   return Date.parse(time.start.replace(/(\.\d{3})\d+/, '$1')) + playbackTime * 1000
 }

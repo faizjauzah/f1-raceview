@@ -23,6 +23,9 @@ _Avoid_: stuck, stale
 
 **Playback time**: The current offset from the start of the race window, in seconds. It is independent of wall-clock time.
 
+**Local time**: The time of day at the circuit at the current playback time. It is never the viewer's own time.
+_Avoid_: track time (it can be confused with lap time), race time (the race clock counts from the start of the race window)
+
 **Playback speed**: How fast race time advances relative to wall-clock time, from 1× to 20×.
 _Avoid_: speed
 

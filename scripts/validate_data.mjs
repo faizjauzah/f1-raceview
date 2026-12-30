@@ -31,7 +31,7 @@ for (const meta of races) {
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
-  check(race.version === 5, `${prefix} unknown schema version`)
+  check(race.version === 6, `${prefix} unknown schema version`)
   for (const field of ['id', 'year', 'round', 'name', 'circuitName', 'country']) {
     check(race.meta?.[field] === meta[field], `${prefix} ${field} differs from races.json`)
   }
@@ -48,6 +48,12 @@ for (const meta of races) {
   if (warnings.length > 0) dataWarnings.push(`${meta.id}: ${warnings.join(', ')}`)
   check(race.time?.count === race.time?.duration + 1, `${prefix} frame count mismatch`)
   check(race.time?.step === 1, `${prefix} expected a 1 s step`)
+  // Clocks on Earth are set in quarters of an hour, from 12 hours behind UTC to 14 ahead.
+  const offset = race.time?.gmtOffset
+  check(
+    Number.isInteger(offset) && offset % 900 === 0 && offset >= -12 * 3600 && offset <= 14 * 3600,
+    `${prefix} invalid GMT offset`,
+  )
   check(
     race.drivers?.length >= 19 && race.drivers?.length <= 22,
     `${prefix} expected 19 to 22 drivers`,

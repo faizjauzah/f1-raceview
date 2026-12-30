@@ -6,6 +6,7 @@ import { Hand } from 'lucide-react'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
 import { DataWarning } from '@/components/DataWarning'
+import { LocalTime } from '@/components/LocalTime'
 import { MapCamera } from '@/components/MapCamera'
 import type { MapCameraHandle } from '@/components/MapCamera'
 import { Scenery } from '@/components/Scenery'
@@ -89,6 +90,9 @@ export function RaceViewport({
   const light = useRef<Light | null>(null)
   // By day the scene is bright, so the text on it needs a darker background.
   const panel = scenic ? 'bg-zinc-950/85' : 'bg-zinc-950/70'
+  // On the smallest phones the telemetry of the follow view leaves room for the name and the time only.
+  const follow = cameraMode === 'follow'
+  const spare = follow ? '[@media(max-height:620px)]:hidden' : ''
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const [splash, setSplash] = useState(true)
   const [turn, setTurn] = useState<string | null>(null)
@@ -194,13 +198,17 @@ export function RaceViewport({
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between p-3 sm:p-4">
         <div className="flex flex-col items-start gap-2">
-          <div className={`rounded-md border border-zinc-800/70 px-3 py-2 backdrop-blur ${panel}`}>
-            <div className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">Track</div>
+          <div
+            data-testid="track-card"
+            className={`rounded-md border border-zinc-800/70 px-3 py-2 backdrop-blur ${panel} ${follow ? '[@media(max-height:620px)]:py-1' : ''}`}
+          >
+            <div className={`text-[10px] uppercase tracking-[0.2em] text-zinc-600 ${spare}`}>Track</div>
             <div className="text-[14px] font-medium text-zinc-200">
               {race.meta.circuitName}
               <span className="text-zinc-600"> · {race.meta.year}</span>
             </div>
-            <div className="telemetry mt-1 text-[10px] text-zinc-500">
+            <LocalTime race={race} />
+            <div className={`telemetry mt-1 text-[10px] text-zinc-500 ${spare}`}>
               {(race.track.length / 1000).toFixed(2)} km · {ELEVATION}× elevation
             </div>
           </div>
