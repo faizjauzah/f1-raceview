@@ -670,6 +670,30 @@ test('dragging or scrolling the track dismisses the splash', async ({ page }) =>
   }
 })
 
+for (const [name, viewport, panel, length] of [
+  ['the smallest phone', { width: 320, height: 568 }, false, false],
+  ['a big phone with a panel open', { width: 430, height: 932 }, true, false],
+  ['a low window', { width: 1280, height: 600 }, false, true],
+] as const) {
+  test(`the telemetry does not cover the local time on ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/?race=yas-marina-circuit-2025&t=3600')
+    await page.getByRole('button', { name: 'Follow selected driver' }).click()
+    if (panel) await page.getByRole('button', { name: 'Expand live timing' }).click()
+    await expect(page.getByTestId('local-time')).toHaveText('18:03 local time')
+    const card = page.getByTestId('track-card')
+    const telemetry = page.getByTestId('car-telemetry')
+    await expect
+      .poll(async () => {
+        const above = (await card.boundingBox())!
+        return (await telemetry.boundingBox())!.y - above.y - above.height
+      })
+      .toBeGreaterThanOrEqual(0)
+    // The other lines only make room where there is none.
+    await expect(card.getByText(/× elevation/)).toBeVisible({ visible: length })
+  })
+}
+
 test.describe('scenery', () => {
   // As on a first visit, where nothing is saved yet.
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -733,6 +757,56 @@ test.describe('scenery', () => {
     await expect(credit).toBeVisible()
     await expect(loading).toHaveCount(0)
   })
+
+  for (const [name, viewport] of [
+    ['desktop', { width: 1440, height: 900 }],
+    ['the smallest phone', { width: 320, height: 568 }],
+  ] as const) {
+    test.describe(`for a viewer in another time zone, on ${name}`, () => {
+      test.use({ timezoneId: 'America/New_York', viewport })
+
+      test('the track card shows the local time at the circuit', async ({ page }) => {
+        await page.goto('/?race=yas-marina-circuit-2025')
+        const time = page.getByTestId('local-time')
+        const card = page.getByTestId('track-card')
+        const credit = page.getByRole('link', { name: '© OpenStreetMap contributors' })
+        await expect(page.getByTestId('loading')).toHaveCount(0, { timeout: 30_000 })
+        await expect(credit).toBeVisible()
+        await expect(time).toHaveText('17:03 local time')
+        await expect(card).toHaveText(/Yas Marina Circuit · 2025\s*17:03 local time\s*[\d.]+ km/)
+
+        // It jumps with a seek, both ways, and stays in every camera view.
+        await seek(page, 3600)
+        await expect(time).toHaveText('18:03 local time')
+        for (const view of ['Follow selected driver', 'Top-down view', 'Free view']) {
+          await page.getByRole('button', { name: view }).click()
+          await expect(time).toBeVisible()
+        }
+        await expect(page.getByTestId('splash')).toHaveCount(0)
+        await page.screenshot({ path: `test-results/local-time-scenic-${viewport.width}.png` })
+
+        await page.getByRole('button', { name: 'Simple' }).click()
+        await expect(credit).toBeHidden()
+        await expect(time).toHaveText('18:03 local time')
+        await seek(page, 0)
+        await expect(time).toHaveText('17:03 local time')
+        await page.screenshot({ path: `test-results/local-time-simple-${viewport.width}.png` })
+
+        // On one line, inside the card, and the card is inside the screen.
+        const line = (await time.boundingBox())!
+        const around = (await card.boundingBox())!
+        expect(line.height).toBeLessThan(20)
+        expect(await time.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+        expect(line.x).toBeGreaterThanOrEqual(around.x)
+        expect(line.x + line.width).toBeLessThanOrEqual(around.x + around.width)
+        expect(around.x + around.width).toBeLessThanOrEqual(viewport.width)
+
+        // The card belongs to the track view, so a chart covers it.
+        await page.getByRole('button', { name: 'Lap chart' }).click()
+        await expect(time).toBeHidden()
+      })
+    })
+  }
 
   test('a pit stop plays in the scenic style without errors', async ({ page }) => {
     const errors: string[] = []

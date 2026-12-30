@@ -20,6 +20,7 @@ A zero-backend Formula 1 race replay and telemetry visualiser. Pre-processed rac
 - Overtake, pit-stop, and retirement feed with driver search, filters with race totals, selected-driver filtering, and click-to-seek to 15 seconds before an overtake, or three seconds before a pit stop or retirement.
 - Larger playback bar with a 48 px play target, 44 px step targets, and a thicker timeline with a 20 px thumb.
 - Shareable links: **Copy link** copies the race, playback time, and selected driver, as `?race=austin-2025&t=1834&driver=VER`. The address bar keeps the race and driver; unknown values are ignored.
+- The local time at the circuit, such as `20:04 local time` in Las Vegas, in every camera view and never in the viewer's own time zone.
 - Track status badge and timeline bands for green, yellow, safety car, VSC, and red flag intervals.
 - Playback speed from 1× to 20×, −5 s / +5 s stepping, and a full-width scrubber with event ticks.
 - Full keyboard control: Space play/pause, arrow-key driver and event navigation, focus-visible rings, a skip link, and live status announcements.
@@ -67,7 +68,7 @@ scripts/.venv/bin/python scripts/export_race_data.py --year 2025 --races all
 Output goes to `public/data/`:
 
 - `races.json` — the selector catalog, merged with existing entries so adding one race does not remove the others.
-- `<race>-<year>.json` — metadata, track geometry and corners, one-second driver frames, each driver's stints, pits, overtakes, steward decisions, fastest laps, and track-status intervals.
+- `<race>-<year>.json` — metadata, track geometry and corners, one-second driver frames, each driver's stints, pits, overtakes, steward decisions, fastest laps, and track-status intervals. Its time data has the start of the race window in UTC and `gmtOffset`, the seconds the circuit's clock is ahead of UTC, from OpenF1's session.
 
 A race whose source position feed is faulty still ships, with a **data warning** in its metadata: `track-shape` when over 20% of the track's steps don't move, or `car-positions` when a car's position freezes on over 10% of the frames where it reports speed. The replay shows a dismissible banner, the selector marks the race with ⚠, and `npm run validate:data` lists these races as warnings instead of failing. Hungaroring 2026 and Sakhir 2025 carry one today.
 
@@ -107,9 +108,9 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
-`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, the tyre chart's rows and bars, track smoothing, bridges, side-by-side sections, the overview's framing, the map camera's drags, zooms and limits, the chase camera's direction, the sun's position against values of the US Naval Observatory, and scenery that stays off the road and out of the pit lane on every circuit. The Python tests cover overtake events, pit windows, pit durations, stints and the tyres of a pit stop (on real cases from the feed), data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs, and how the scenery is matched to the map. Both run in the **Unit tests** workflow on every pull request and push to `main`.
+`npm test` runs `tests/unit/` with Node's built-in `node:test`: intervals, gaps, laps behind and frozen feeds on small made-up circuits and on real races, plus lap chart positions, the tyre chart's rows and bars, track smoothing, bridges, side-by-side sections, the overview's framing, the map camera's drags, zooms and limits, the chase camera's direction, the sun's position against values of the US Naval Observatory, the local time at the circuit, and scenery that stays off the road and out of the pit lane on every circuit. The Python tests cover overtake events, pit windows, pit durations, stints and the tyres of a pit stop (on real cases from the feed), data warnings, the steward message parser (on real race control strings) and fastest laps with hand-built inputs, the circuit's offset from GMT, and how the scenery is matched to the map. Both run in the **Unit tests** workflow on every pull request and push to `main`.
 
-`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, dragging, pinching and zooming the track, going to a turn, follow telemetry, event seeking, the scenery, its light by day and by night, its loading screen, the lap chart, the tyre chart, shareable links, race switching, responsive layout, and fails on console or page errors.
+`test:e2e` builds the app, starts `vite preview`, checks playback, keyboard shortcuts, list navigation, driver search, sidebar collapse, larger control targets, camera switching, dragging, pinching and zooming the track, going to a turn, follow telemetry, event seeking, the scenery, its light by day and by night, its loading screen, the local time, the lap chart, the tyre chart, shareable links, race switching, responsive layout, and fails on console or page errors.
 
 ## Deploy to GitHub Pages
 
@@ -144,6 +145,7 @@ Decisions are recorded in [docs/adr](docs/adr), and the domain vocabulary is in 
 - **Post-race penalties are not applied.** The replay shows on-track order, so Spa 2024 ends with Russell crossing first even though he was later disqualified.
 - **Penalties and investigations are parsed from steward messages** ([ADR 0007](docs/adr/0007-penalties-parsed-from-steward-messages.md)). OpenF1 has no structured penalty feed, so the exporter reads the `FIA STEWARDS:` text. Noted incidents, reprimands, warnings and black-and-white flags are left out, and a message in an unfamiliar wording is skipped rather than guessed at. Decisions after the chequered flag sit on the last second of the replay.
 - **Sector labels are approximate.** "Sector N Straight" is derived from thirds of the lap when an overtake is not near a mapped corner.
+- **On most phones an open panel hides the local time in the follow view.** The track view is then too low for both the track card and the telemetry, so the telemetry covers the card. Closing the panel shows it again.
 - **Collapsing a sidebar resets its local state.** The panel is unmounted, so its search, filters, and scroll position are fresh when reopened.
 - **Car telemetry has gaps.** OpenF1 sends sentinel values for retired cars and occasionally drops samples. The exporter stores nulls, and the follow panel shows "No telemetry" or "Out" rather than inventing data. A 5-second feed outage is held at its last sample.
 - **The lap chart ends at the winner's flag.** Only the winner completes the last lap inside the race window, so every other line stops at the driver's last completed lap before it.

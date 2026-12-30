@@ -149,7 +149,10 @@ export type RaceData = {
   version: number
   meta: RaceMeta
   time: {
+    /** The start of the race window, in UTC. */
     start: string
+    /** The seconds the circuit's clock is ahead of UTC, daylight saving included; negative when behind. */
+    gmtOffset: number
     step: number
     duration: number
     count: number
