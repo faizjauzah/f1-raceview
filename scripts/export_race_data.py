@@ -19,9 +19,11 @@ import json
 import math
 import re
 import time
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +45,7 @@ COMPOUNDS = {
     "INTERMEDIATE": 4,
     "WET": 5,
 }
+COMPOUND_NAMES = {code: name for name, code in COMPOUNDS.items()}
 STATUS_GREEN, STATUS_YELLOW, STATUS_SC, STATUS_RED, STATUS_VSC = 1, 2, 4, 5, 6
 # OpenF1 files the 2026 race at Sepang under Bahrain, whose Grand Prix it was. By session key.
 CORRECTIONS = {11731: {"name": "Bahrain Grand Prix in Malaysia", "country": "Malaysia"}}
@@ -230,25 +233,157 @@ def build_lap_arrays(
     return result
 
 
+def pit_visits(
+    pits: list[dict[str, Any]], driver: int, t0: datetime
+) -> list[tuple[float, float]]:
+    """The driver's (pit entry, pit exit) times since the race start, in order."""
+    visits = []
+    for pit in pits:
+        exit_time = seconds_between(pit["date"], t0)
+        if pit["driver_number"] == driver and exit_time >= 0:
+            lane = float(pit.get("lane_duration") or pit.get("pit_duration") or 0)
+            visits.append((max(0.0, exit_time - lane), exit_time))
+    return sorted(visits)
+
+
+def match_visits(
+    boundaries: list[tuple[int, bool]], visit_laps: list[int]
+) -> dict[int, int]:
+    """Which visit to the pit lane each boundary between two feed stints belongs to.
+
+    A boundary is the first lap of the new feed stint, and whether the set stayed
+    the same. The feed starts that stint on the lap after the stop, or often on the
+    lap of the stop itself. When its laps are further off (2025 Miami), the changes and
+    visits left over pair in order, if there are as many of each. Matches keep the order
+    of both lists.
+    """
+
+    @lru_cache(maxsize=None)
+    def best(b: int, v: int) -> tuple[tuple[int, int, int], tuple[tuple[int, int], ...]]:
+        if b == len(boundaries) or v == len(visit_laps):
+            return (0, 0, 0), ()
+        options = [best(b + 1, v), best(b, v + 1)]
+        lap, same = boundaries[b]
+        late = lap - visit_laps[v]
+        # Lap times that are off (2026 Melbourne) can put a stop one lap after its change.
+        if late in (0, 1) or (late == -1 and not same):
+            (sets, changes, usual), pairs = best(b + 1, v + 1)
+            # Same-set boundaries take their visits first; ties go to the usual lap.
+            options.append(((sets + same, changes + (not same), usual + late), ((b, v), *pairs)))
+        return max(options, key=lambda option: option[0])
+
+    matches = dict(best(0, 0)[1])
+    changes = [b for b, (_, same) in enumerate(boundaries) if not same and b not in matches]
+    unused = [v for v in range(len(visit_laps)) if v not in matches.values()]
+    if len(changes) == len(unused):
+        paired = dict(sorted({**matches, **dict(zip(changes, unused))}.items()))
+        if list(paired.values()) == sorted(paired.values()):
+            return paired
+    return matches
+
+
+def match_tyres(
+    rows: list[dict[str, Any]], visits: list[tuple[float, float]], laps: list[int]
+) -> tuple[list[dict[str, Any]], dict[int, int]]:
+    """One driver's feed stints, and the index of the feed stint fitted at each visit.
+
+    Every feed stint says in `same` whether it is still on the set of the one before.
+    """
+    fitted: list[dict[str, Any]] = []
+    # Some feed stints end before they start; they hold no laps.
+    for row in sorted(rows, key=lambda row: row["stint_number"]):
+        if row["lap_end"] < row["lap_start"]:
+            continue
+        code = COMPOUNDS.get(str(row.get("compound") or "").upper(), 0)
+        age = row.get("tyre_age_at_start")
+        end_age = None if age is None else age + row["lap_end"] - row["lap_start"] + 1
+        previous = fitted[-1] if fitted else None
+        same = (
+            previous is not None
+            and previous["tyre"] == code
+            and age is not None
+            and previous["endAge"] is not None
+            and abs(age - previous["endAge"]) <= 1
+        )
+        fitted.append(
+            {"lap": row["lap_start"], "tyre": code, "age": age, "endAge": end_age, "same": same}
+        )
+    boundaries = [(stint["lap"], stint["same"]) for stint in fitted[1:]]
+    visit_laps = [laps[min(len(laps) - 1, int(entry))] for entry, _ in visits]
+    matches = match_visits(boundaries, visit_laps)
+    return fitted, {visit: boundary + 1 for boundary, visit in matches.items()}
+
+
+def first_lap_after(visit: tuple[float, float], laps: list[int]) -> int:
+    """The first lap of a set fitted at this visit: the lap it did most of the driving on.
+
+    Time in the pit lane is left out, because a red flag can make it half an hour.
+    """
+    entry, exit_time = visit
+    lap = laps[int(exit_time)]
+    before = entry - bisect_left(laps, lap)
+    after = bisect_right(laps, lap) - exit_time
+    return lap if after >= before else lap + 1
+
+
+def build_stints(
+    rows: list[dict[str, Any]],
+    pits: list[dict[str, Any]],
+    t0: datetime,
+    lap_arrays: dict[int, list[int]],
+) -> dict[int, list[dict[str, Any]]]:
+    """The laps each driver did on each set of tyres.
+
+    The feed's lap numbers are often a lap or more off, but its pit exit times are
+    right, so a set is fitted at the pit stop that belongs to it. Without one, it is
+    fitted at the start of the feed's lap.
+    """
+    result: dict[int, list[dict[str, Any]]] = {}
+    for driver, laps in lap_arrays.items():
+        visits = pit_visits(pits, driver, t0)
+        feed, fitted_at = match_tyres(
+            [row for row in rows if row["driver_number"] == driver], visits, laps
+        )
+        visit_of = {stint: visits[visit] for visit, stint in fitted_at.items()}
+        stints: list[dict[str, Any]] = []
+        for index, stint in enumerate(feed):
+            if stint["same"]:
+                continue
+            visit = visit_of.get(index)
+            if not stints:
+                first, fitted = 1, 0.0
+            elif visit:
+                if visit[1] > len(laps) - 1:
+                    break
+                first, fitted = first_lap_after(visit, laps), round(visit[1], 2)
+            else:
+                first, fitted = stint["lap"], float(bisect_left(laps, stint["lap"]))
+            if first > laps[-1]:
+                break
+            stints.append(
+                {
+                    "tyre": stint["tyre"],
+                    "firstLap": first,
+                    "lastLap": laps[-1],
+                    "fitted": fitted,
+                    "tyreAge": stint["age"],
+                }
+            )
+        for stint, following in zip(stints, stints[1:]):
+            stint["lastLap"] = following["firstLap"] - 1
+        result[driver] = stints
+    return result
+
+
 def build_tyre_arrays(
-    stints: list[dict[str, Any]], lap_arrays: dict[int, list[int]], drivers: list[int]
+    stints: dict[int, list[dict[str, Any]]], duration: int
 ) -> dict[int, list[int]]:
     result: dict[int, list[int]] = {}
-    for driver in drivers:
-        driver_stints = sorted(
-            (s for s in stints if s["driver_number"] == driver), key=lambda s: s["stint_number"]
-        )
-        by_lap: dict[int, int] = {}
+    for driver, driver_stints in stints.items():
+        values = [0] * (duration + 1)
         for stint in driver_stints:
-            code = COMPOUNDS.get(str(stint.get("compound", "")).upper(), 0)
-            for lap in range(stint["lap_start"], stint["lap_end"] + 1):
-                by_lap[lap] = code
-        values: list[int] = []
-        current = next(iter(by_lap.values()), 0)
-        for lap in lap_arrays[driver]:
-            if lap in by_lap:
-                current = by_lap[lap]
-            values.append(current)
+            start = math.ceil(stint["fitted"])
+            values[start:] = [stint["tyre"]] * (duration + 1 - start)
         result[driver] = values
     return result
 
@@ -724,25 +859,30 @@ def build_pit_stops(
     codes: dict[int, str],
     location: dict[int, dict[str, list[int]]],
     duration: int,
+    lap_arrays: dict[int, list[int]],
 ) -> list[dict[str, Any]]:
+    # By driver and pit exit: the lap at the pit entry, and the sets before and after.
+    laps_at_entry: dict[tuple[int, float], int] = {}
+    sets: dict[tuple[int, float], tuple[dict[str, Any], dict[str, Any]]] = {}
+    for driver in {pit["driver_number"] for pit in pits}:
+        laps = lap_arrays[driver]
+        visits = pit_visits(pits, driver, t0)
+        feed, fitted_at = match_tyres(
+            [row for row in stints if row["driver_number"] == driver], visits, laps
+        )
+        for index, (entry, exit_time) in enumerate(visits):
+            laps_at_entry[driver, exit_time] = laps[min(duration, int(entry))]
+            if index in fitted_at:
+                after = fitted_at[index]
+                sets[driver, exit_time] = feed[after - 1], feed[after]
+
     result: list[dict[str, Any]] = []
     for pit in pits:
         driver = pit["driver_number"]
         t = seconds_between(pit["date"], t0)
         if t < 0 or t > duration:
             continue
-        driver_stints = sorted(
-            (s for s in stints if s["driver_number"] == driver), key=lambda s: s["stint_number"]
-        )
-        lap = int(pit["lap_number"])
-        compound_from = None
-        compound_to = None
-        for index, stint in enumerate(driver_stints):
-            if stint["lap_start"] <= lap <= stint["lap_end"]:
-                compound_from = str(stint.get("compound") or "").upper() or None
-                if index + 1 < len(driver_stints):
-                    compound_to = str(driver_stints[index + 1].get("compound") or "").upper() or None
-                break
+        before, after = sets.get((driver, t), (None, None))
         index = min(duration, int(round(t)))
         stop = pit.get("stop_duration")
         lane = pit.get("lane_duration")
@@ -752,13 +892,15 @@ def build_pit_stops(
             {
                 "id": f"{driver}-{int(t)}",
                 "driver": codes.get(driver, str(driver)),
-                "lap": lap,
+                "lap": laps_at_entry[driver, t],
                 "raceTime": round(t, 2),
                 # Either may be unknown; one never stands in for the other.
                 "stopDuration": round(float(stop), 1) if stop is not None else None,
                 "laneDuration": round(float(lane), 1) if lane is not None else None,
-                "compoundFrom": compound_from,
-                "compoundTo": compound_to,
+                "compoundFrom": COMPOUND_NAMES.get(before["tyre"]) if before else None,
+                "compoundTo": COMPOUND_NAMES.get(after["tyre"]) if after else None,
+                # Unknown when the feed has no change of set, and none that stayed, for this visit.
+                "sameSet": after["same"] if after else None,
                 "x": location[driver]["x"][index],
                 "y": location[driver]["y"][index],
                 "z": location[driver]["z"][index],
@@ -1016,7 +1158,8 @@ def export_race(
         duration,
         driver_numbers,
     )
-    tyre_arrays = build_tyre_arrays(stints, lap_arrays, driver_numbers)
+    driver_stints = build_stints(stints, pits, t0, lap_arrays)
+    tyre_arrays = build_tyre_arrays(driver_stints, duration)
     pos_arrays = position_arrays(positions, t0, duration, driver_numbers)
 
     times = np.arange(duration + 1, dtype=float)
@@ -1116,7 +1259,7 @@ def export_race(
         distances,
         codes,
     )
-    pit_stops = build_pit_stops(pits, t0, stints, codes, location, duration)
+    pit_stops = build_pit_stops(pits, t0, stints, codes, location, duration, lap_arrays)
     stewards = build_stewards(race_control, t0, duration, codes, lap_arrays, location)
     fastest_laps = build_fastest_laps(
         [lap for lap in laps if (lap.get("lap_number") or 0) <= total_laps],
@@ -1161,6 +1304,7 @@ def export_race(
             "lap": lap_arrays[driver],
             "pos": pos_arrays[driver],
             "tyre": tyre_arrays[driver],
+            "stints": driver_stints[driver],
         }
         car = car_arrays.get(driver)
         if car:
@@ -1174,7 +1318,7 @@ def export_race(
     }
 
     payload = {
-        "version": 4,
+        "version": 5,
         "meta": meta,
         "time": {
             "start": t0.isoformat(),

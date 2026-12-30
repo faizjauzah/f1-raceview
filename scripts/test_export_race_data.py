@@ -73,7 +73,9 @@ class PitStopTest(unittest.TestCase):
     ]
 
     def stops(self, *pits):
-        return build_pit_stops(list(pits), T0, self.STINTS, CODES, LOCATION, DURATION)
+        # The stops are at the end of lap 20, whatever lap the feed gives them.
+        laps = {1: [20] * 190 + [21] * (DURATION - 189)}
+        return build_pit_stops(list(pits), T0, self.STINTS, CODES, LOCATION, DURATION, laps)
 
     def test_durations_and_compounds(self):
         [stop] = self.stops(
