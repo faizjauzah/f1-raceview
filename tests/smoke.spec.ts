@@ -670,6 +670,30 @@ test('dragging or scrolling the track dismisses the splash', async ({ page }) =>
   }
 })
 
+for (const [name, viewport, panel, length] of [
+  ['the smallest phone', { width: 320, height: 568 }, false, false],
+  ['a big phone with a panel open', { width: 430, height: 932 }, true, false],
+  ['a low window', { width: 1280, height: 600 }, false, true],
+] as const) {
+  test(`the telemetry does not cover the local time on ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/?race=yas-marina-circuit-2025&t=3600')
+    await page.getByRole('button', { name: 'Follow selected driver' }).click()
+    if (panel) await page.getByRole('button', { name: 'Expand live timing' }).click()
+    await expect(page.getByTestId('local-time')).toHaveText('18:03 local time')
+    const card = page.getByTestId('track-card')
+    const telemetry = page.getByTestId('car-telemetry')
+    await expect
+      .poll(async () => {
+        const above = (await card.boundingBox())!
+        return (await telemetry.boundingBox())!.y - above.y - above.height
+      })
+      .toBeGreaterThanOrEqual(0)
+    // The other lines only make room where there is none.
+    await expect(card.getByText(/× elevation/)).toBeVisible({ visible: length })
+  })
+}
+
 test.describe('scenery', () => {
   // As on a first visit, where nothing is saved yet.
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -757,11 +781,6 @@ test.describe('scenery', () => {
         for (const view of ['Follow selected driver', 'Top-down view', 'Free view']) {
           await page.getByRole('button', { name: view }).click()
           await expect(time).toBeVisible()
-          if (view !== 'Follow selected driver') continue
-          // The telemetry stands below the card, and must not cover the time.
-          const telemetry = (await page.getByTestId('car-telemetry').boundingBox())!
-          const above = (await card.boundingBox())!
-          expect(above.y + above.height).toBeLessThanOrEqual(telemetry.y)
         }
         await expect(page.getByTestId('splash')).toHaveCount(0)
         await page.screenshot({ path: `test-results/local-time-scenic-${viewport.width}.png` })
