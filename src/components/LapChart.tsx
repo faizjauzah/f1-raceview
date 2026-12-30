@@ -1,24 +1,14 @@
 import { useMemo } from 'react'
-import { lapEnds, leaderLapStarts } from '@/lib/lapChart'
-import type { RaceData } from '@/types'
+import { LapNumbers } from '@/components/LapNumbers'
+import { lapEnds } from '@/lib/lapChart'
+import type { ChartProps } from '@/types'
 
-type LapChartProps = {
-  race: RaceData
-  /** The frame at the current playback time; later laps are not drawn. */
-  index: number
-  selectedDriver: string | null
-  onClickDriver: (code: string) => void
-  onSeek: (time: number) => void
-}
-
-export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }: LapChartProps) {
+export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }: ChartProps) {
   const ends = useMemo(() => lapEnds(race), [race])
-  const starts = useMemo(() => leaderLapStarts(race), [race])
   // Percentages of the plot, so the whole race fits any screen without measuring it.
   const x = (lap: number) => ((lap - 1) / (race.meta.totalLaps - 1)) * 100
   const y = (position: number) => ((position - 0.5) / race.drivers.length) * 100
 
-  const laps = starts.map((_, i) => i + 1).filter((lap) => lap === 1 || lap % 5 === 0)
   const positions = race.drivers.map((_, i) => i + 1).filter((p) => p === 1 || p % 5 === 0)
 
   const lines = race.drivers
@@ -124,21 +114,9 @@ export function LapChart({ race, index, selectedDriver, onClickDriver, onSeek }:
         >
           Lap
         </span>
-        {laps.map((lap) => (
-          <button
-            key={lap}
-            type="button"
-            onClick={() => onSeek(starts[lap - 1] * race.time.step)}
-            aria-label={`Go to lap ${lap}`}
-            title={`Go to lap ${lap}`}
-            className={`telemetry absolute top-full h-8 w-6 -translate-x-1/2 rounded text-[10px] text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset ${
-              lap % 10 === 5 ? 'hidden @md:block' : ''
-            }`}
-            style={{ left: `${x(lap)}%` }}
-          >
-            {lap}
-          </button>
-        ))}
+        <div className="absolute inset-x-0 top-full h-8">
+          <LapNumbers race={race} x={x} onSeek={onSeek} />
+        </div>
       </div>
     </div>
   )

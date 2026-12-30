@@ -8,6 +8,7 @@ import { NoReplayNotice } from '@/components/NoReplayNotice'
 import { PlaybackBar } from '@/components/PlaybackBar'
 import { RaceViewport } from '@/components/RaceViewport'
 import { TimingTower } from '@/components/TimingTower'
+import { TyreChart } from '@/components/TyreChart'
 import type { CameraMode } from '@/lib/camera'
 import {
   indexAt,
@@ -30,12 +31,14 @@ import type {
 } from '@/types'
 import type { RefObject } from 'react'
 
-type CentreView = 'track' | 'chart'
+type Chart = 'lap-chart' | 'tyre-chart'
+type CentreView = 'track' | Chart
 
-const VIEWS: { id: TrackStyle | 'chart'; label: string }[] = [
+const VIEWS: { id: TrackStyle | Chart; label: string }[] = [
   { id: 'scenic', label: 'Scenic' },
   { id: 'simple', label: 'Simple' },
-  { id: 'chart', label: 'Lap chart' },
+  { id: 'lap-chart', label: 'Lap chart' },
+  { id: 'tyre-chart', label: 'Tyres' },
 ]
 
 const STYLE_KEY = 'raceview:track-style'
@@ -100,6 +103,7 @@ const MemoViewport = memo(RaceViewport)
 const MemoHeader = memo(Header)
 const MemoFeed = memo(EventFeed)
 const MemoLapChart = memo(LapChart)
+const MemoTyreChart = memo(TyreChart)
 
 function FullScreenLoader({ error }: { error?: string | null }) {
   return (
@@ -305,9 +309,9 @@ export default function App() {
     [cameraMode, view],
   )
 
-  const handleViewChange = useCallback((id: TrackStyle | 'chart') => {
-    if (id === 'chart') {
-      setView('chart')
+  const handleViewChange = useCallback((id: TrackStyle | Chart) => {
+    if (id === 'lap-chart' || id === 'tyre-chart') {
+      setView(id)
       return
     }
     setView('track')
@@ -315,8 +319,8 @@ export default function App() {
     saveStyle(id)
   }, [])
 
-  // The lap chart has no camera, so a click only selects. Phones have no Escape: a second click clears.
-  const handleClickLine = useCallback(
+  // The charts have no camera, so a click only selects. Phones have no Escape: a second click clears.
+  const handleClickInChart = useCallback(
     (code: string) => {
       if (code !== selectedDriver) {
         setSelectedDriver(code)
@@ -444,14 +448,16 @@ export default function App() {
   }, [race, store, selectedDriver, cameraMode, view, highlight, events, handleSeekEvent, toggleFollow])
 
   const status = useMemo(() => (race ? statusAt(race, snapshot.time) : 1), [race, snapshot.time])
-  const current = view === 'chart' ? 'chart' : trackStyle
-  // Building the scene takes a moment too. The lap chart covers the track, so it need not wait.
+  const current = view === 'track' ? trackStyle : view
+  // Building the scene takes a moment too. The charts cover the track, so they need not wait.
   const waiting = loading || (view === 'track' && drawnRace !== race?.meta.id)
   const highlightKey = highlight ? `${highlight.kind}:${highlight.event.id}` : null
 
   if (!race) {
     return <FullScreenLoader error={error} />
   }
+
+  const index = indexAt(snapshot.time, race.time.step, race.time.count)
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#09090b] text-zinc-100">
@@ -533,12 +539,21 @@ export default function App() {
               onClickDriver={handleClickDriver}
               onDrawn={setDrawnRace}
             />
-            {view === 'chart' && (
+            {view === 'lap-chart' && (
               <MemoLapChart
                 race={race}
-                index={indexAt(snapshot.time, race.time.step, race.time.count)}
+                index={index}
                 selectedDriver={selectedDriver}
-                onClickDriver={handleClickLine}
+                onClickDriver={handleClickInChart}
+                onSeek={handleSeek}
+              />
+            )}
+            {view === 'tyre-chart' && (
+              <MemoTyreChart
+                race={race}
+                index={index}
+                selectedDriver={selectedDriver}
+                onClickDriver={handleClickInChart}
                 onSeek={handleSeek}
               />
             )}

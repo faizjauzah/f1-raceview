@@ -248,5 +248,15 @@ export type SceneryData = {
   buildings: { height: number; outline: [x: number, y: number][] }[]
 }
 
+/** What the lap chart and the tyre chart are given. */
+export type ChartProps = {
+  race: RaceData
+  /** The frame at the current playback time; nothing later is drawn. */
+  index: number
+  selectedDriver: string | null
+  onClickDriver: (code: string) => void
+  onSeek: (time: number) => void
+}
+
 /** How the track view is drawn: with the scenery around it, or the bare track. */
 export type TrackStyle = 'scenic' | 'simple'
