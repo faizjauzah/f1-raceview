@@ -53,7 +53,7 @@ export function sunDirection({ height, azimuth }: Sun): { x: number; y: number; 
 /** Red, green and blue from 0 to 1, as in a hex colour. */
 export type Rgb = [red: number, green: number, blue: number]
 
-/** The light of the Scenic style at one height of the sun, under a clear sky. */
+/** The light of the Scenic style at one height of the sun. */
 export type Light = {
   /** The strength of the direct light of the sun, and how dark its shadows are, from 0 to 1. */
   sun: number
@@ -71,6 +71,8 @@ export type Light = {
   horizon: Rgb
   glowColor: Rgb
   glow: number
+  /** How far the sun itself shows in the sky, from 0 to 1. */
+  disc: number
   /** How far the floodlighting and the lights in the windows are on, from 0 to 1. */
   floodlighting: number
 }
@@ -80,7 +82,7 @@ const rgb = (hex: string): Rgb => {
   return [(value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255]
 }
 
-type Step = Omit<Light, 'floodlighting'> & { height: number }
+type Step = Omit<Light, 'floodlighting' | 'disc'> & { height: number }
 
 /** The light at some heights of the sun, from night to midday. In between it is mixed. */
 const STEPS: Step[] = [
@@ -197,7 +199,7 @@ const LIGHTS_FULL = -4
 
 const mix = (a: number, b: number, share: number) => a + (b - a) * share
 
-/** The light for a height of the sun in degrees. Only the height decides, so any race gets its night. */
+/** The light under a clear sky for a height of the sun in degrees. Only the height decides, so any race gets its night. */
 export function lightAt(height: number): Light {
   const next = STEPS.findIndex((step) => step.height > height)
   const to = STEPS[next === -1 ? STEPS.length - 1 : next]
@@ -219,6 +221,38 @@ export function lightAt(height: number): Light {
     horizon: color('horizon'),
     glowColor: color('glowColor'),
     glow: number('glow'),
+    disc: 1,
     floodlighting: on * on * (3 - 2 * on),
+  }
+}
+
+/**
+ * What is left of the sun's light, its shadows and the light of the sky under full clouds, and how
+ * much of the sun's light the clouds scatter, so that it comes from the whole sky.
+ */
+const CLOUDY = { sun: 0.15, shadow: 0.3, sky: 0.8, scattered: 0.35 }
+
+/** The same light with clouds over the sky, from 0 (clear) to 1. */
+export function overcast(light: Light, cloud: number): Light {
+  if (cloud === 0) return light
+  const brightness = ([red, green, blue]: Rgb) => 0.3 * red + 0.59 * green + 0.11 * blue
+  // Clouds are grey with a little blue, and as bright as the sky behind them.
+  const grey = (value: number): Rgb => [value * 0.97, value, value * 1.05]
+  const toward = (color: Rgb, value: number) =>
+    grey(value).map((part, index) => mix(color[index], part, cloud)) as Rgb
+  const sky = (brightness(light.zenith) + brightness(light.horizon)) / 2
+  return {
+    ...light,
+    sun: light.sun * mix(1, CLOUDY.sun, cloud),
+    shadow: light.shadow * mix(1, CLOUDY.shadow, cloud),
+    sunColor: toward(light.sunColor, brightness(light.sunColor)),
+    sky: light.sky * mix(1, CLOUDY.sky, cloud) + light.sun * CLOUDY.scattered * cloud,
+    skyColor: toward(light.skyColor, brightness(light.skyColor)),
+    // Darker overhead than at the horizon, as on a clear day.
+    zenith: toward(light.zenith, sky * 0.85),
+    horizon: toward(light.horizon, sky * 1.1),
+    glowColor: toward(light.glowColor, sky * 1.1),
+    glow: light.glow * (1 - cloud),
+    disc: 1 - cloud,
   }
 }

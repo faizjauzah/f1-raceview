@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { lightAt, momentAt, sunAt, sunDirection } from '../../src/lib/sunlight.ts'
+import { lightAt, momentAt, overcast, sunAt, sunDirection } from '../../src/lib/sunlight.ts'
 import type { Light } from '../../src/lib/sunlight.ts'
 import type { RaceData, SceneryData } from '../../src/types.ts'
 
@@ -87,6 +87,41 @@ test('there is no sun and no shadow at night, and the light never jumps', () => 
       assert.ok(Number.isFinite(value) && value >= 0)
       near(value, before[index], 0.06, `value ${index} at ${height.toFixed(1)}°`)
     })
+    before = now
+  }
+})
+
+test('clouds take the sun, its shadows and the colour out of the sky', () => {
+  const spread = (color: number[]) => Math.max(...color) - Math.min(...color)
+  for (const height of [2, 10, 30, 60]) {
+    const clear = lightAt(height)
+    assert.deepEqual(overcast(clear, 0), clear)
+    const grey = overcast(clear, 1)
+    assert.ok(grey.sun < clear.sun * 0.3 && grey.shadow < clear.shadow * 0.5, `sun at ${height}°`)
+    assert.equal(grey.disc, 0)
+    assert.equal(grey.glow, 0)
+    for (const part of ['zenith', 'horizon', 'skyColor', 'sunColor'] as const) {
+      assert.ok(spread(grey[part]) < 0.08, `${part} at ${height}°`)
+    }
+    // Less light in all, but clouds scatter the sun's light, so it is still day.
+    const total = (light: Light) => light.sun + light.sky
+    if (height > 20) assert.ok(grey.sky > clear.sky * 1.1, `light of the clouds at ${height}°`)
+    assert.ok(total(grey) < total(clear) * 0.8 && total(grey) > total(clear) * 0.35, `light at ${height}°`)
+  }
+})
+
+test('a cloudy night is as dark as a clear one, with the same floodlighting', () => {
+  const [clear, cloudy] = [lightAt(-20), overcast(lightAt(-20), 1)]
+  assert.equal(cloudy.floodlighting, clear.floodlighting)
+  assert.ok(Math.max(...cloudy.zenith, ...cloudy.horizon) < 0.25)
+})
+
+test('the sky clouds over without a jump', () => {
+  const numbers = (light: Light) => Object.values(light).flat() as number[]
+  let before = numbers(overcast(lightAt(40), 0))
+  for (let cloud = 0.01; cloud <= 1; cloud += 0.01) {
+    const now = numbers(overcast(lightAt(40), cloud))
+    now.forEach((value, index) => near(value, before[index], 0.06, `value ${index} at ${cloud.toFixed(2)}`))
     before = now
   }
 })

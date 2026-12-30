@@ -31,7 +31,7 @@ for (const meta of races) {
   const race = JSON.parse(readFileSync(file, 'utf8'))
   const prefix = `${meta.file}:`
   check(size < 8_000_000, `${prefix} raw size ${size} exceeds 8 MB`)
-  check(race.version === 6, `${prefix} unknown schema version`)
+  check(race.version === 7, `${prefix} unknown schema version`)
   for (const field of ['id', 'year', 'round', 'name', 'circuitName', 'country']) {
     check(race.meta?.[field] === meta[field], `${prefix} ${field} differs from races.json`)
   }
@@ -65,6 +65,26 @@ for (const meta of races) {
     race.status?.at(-1)?.end === race.time.duration,
     `${prefix} status must end at race duration`,
   )
+
+  // The times are the exporter's WEATHER_BEFORE and WEATHER_AFTER. The feed can have no weather at all; the replay then shows a clear sky and no numbers.
+  check(Array.isArray(race.weather), `${prefix} missing weather`)
+  const weather = race.weather ?? []
+  if (weather.length === 0) console.warn(`${meta.id}: no weather`)
+  weather.forEach((sample, index) => {
+    const label = `${prefix} weather sample ${index + 1}`
+    check(
+      Number.isInteger(sample.time) &&
+        sample.time >= -3600 &&
+        sample.time <= race.time.duration + 900 &&
+        (index === 0 || sample.time > weather[index - 1].time),
+      `${label} outside its time or out of order`,
+    )
+    check(typeof sample.rain === 'boolean', `${label} missing rain`)
+    const ranges = { air: [-10, 55], track: [-10, 80], wind: [0, 40], windFrom: [0, 359] }
+    for (const [field, [least, most]] of Object.entries(ranges)) {
+      check(sample[field] >= least && sample[field] <= most, `${label} ${field} out of range`)
+    }
+  })
 
   for (const driver of race.drivers) {
     for (const field of ['x', 'y', 'z', 'lap', 'pos', 'tyre']) {
