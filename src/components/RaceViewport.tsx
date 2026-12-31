@@ -5,6 +5,7 @@ import { Html } from '@react-three/drei'
 import { Hand } from 'lucide-react'
 import * as THREE from 'three'
 import { CarTelemetry } from '@/components/CarTelemetry'
+import { Compass, CompassNeedle } from '@/components/Compass'
 import { DataWarning } from '@/components/DataWarning'
 import { LocalTime } from '@/components/LocalTime'
 import { MapCamera } from '@/components/MapCamera'
@@ -93,15 +94,20 @@ export function RaceViewport({
   const scenic = trackStyle === 'scenic' && layout !== null
   const lane = (scenic && layout.lane) || null
   const light = useRef<Light | null>(null)
+  const dial = useRef<SVGSVGElement>(null)
   const weather = useMemo(() => raceWeather(race), [race])
   const wetTrack = useMemo(() => makeWetTrack(), [])
   // By day the scene is bright, so the text on it needs a darker background.
   const panel = scenic ? 'bg-zinc-950/85' : 'bg-zinc-950/70'
   // In a low track view the telemetry of the follow view leaves room for the name and the time only.
-  const [hideWhenLow, tightWhenLow] =
+  const [hideWhenLow, tightWhenLow, smallWhenLow] =
     cameraMode === 'follow'
-      ? ['[@container(max-height:289px)]:hidden', '[@container(max-height:289px)]:py-1']
-      : ['', '']
+      ? [
+          '[@container(max-height:289px)]:hidden',
+          '[@container(max-height:289px)]:py-1',
+          '[@container(max-height:289px)]:size-8',
+        ]
+      : ['', '', '']
   const statusMeta = STATUSES[status] ?? STATUSES[1]
   const [splash, setSplash] = useState(true)
   const [turn, setTurn] = useState<string | null>(null)
@@ -111,8 +117,8 @@ export function RaceViewport({
     <div
       hidden={!visible}
       role="region"
-      aria-label="3D race track. Space plays or pauses. Arrow up and down change the selected driver. Arrow left and right change the selected event. T goes to the next turn, Shift T to the previous one. Plus and minus zoom. Home shows the whole circuit. Enter toggles the follow view."
-      aria-keyshortcuts="Space ArrowUp ArrowDown ArrowLeft ArrowRight T Shift+T Plus - Home Enter"
+      aria-label="3D race track. Space plays or pauses. Arrow up and down change the selected driver. Arrow left and right change the selected event. T goes to the next turn, Shift T to the previous one. Plus and minus zoom. N turns the view north. Home shows the whole circuit. Enter toggles the follow view."
+      aria-keyshortcuts="Space ArrowUp ArrowDown ArrowLeft ArrowRight T Shift+T Plus - N Home Enter"
       tabIndex={0}
       onPointerDown={(event) => {
         event.currentTarget.focus({ preventScroll: true })
@@ -197,6 +203,7 @@ export function RaceViewport({
           highlight={highlight}
           onTurn={setTurn}
         />
+        <CompassNeedle dialRef={dial} />
         <DrawnSignal key={race.meta.id} onDrawn={() => onDrawn(race.meta.id)} />
       </Canvas>
 
@@ -224,19 +231,30 @@ export function RaceViewport({
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between p-3 sm:p-4">
         <div className="flex flex-col items-start gap-2">
-          <div
-            data-testid="track-card"
-            className={`rounded-md border border-zinc-800/70 px-3 py-2 backdrop-blur ${panel} ${tightWhenLow}`}
-          >
-            <div className={`text-[10px] uppercase tracking-[0.2em] text-zinc-600 ${hideWhenLow}`}>Track</div>
-            <div className="text-[14px] font-medium text-zinc-200">
-              {race.meta.circuitName}
-              <span className="text-zinc-600"> · {race.meta.year}</span>
+          <div className="flex items-start gap-2">
+            <div
+              data-testid="track-card"
+              className={`rounded-md border border-zinc-800/70 px-3 py-2 backdrop-blur ${panel} ${tightWhenLow}`}
+            >
+              <div className={`text-[10px] uppercase tracking-[0.2em] text-zinc-600 ${hideWhenLow}`}>Track</div>
+              <div className="text-[14px] font-medium text-zinc-200">
+                {race.meta.circuitName}
+                {/* The race picker has the year too; the smallest phones need the width for the compass. */}
+                <span className="text-zinc-600 [@container(max-width:359px)]:hidden">
+                  {' '}
+                  · {race.meta.year}
+                </span>
+              </div>
+              <LocalTime race={race} />
+              <div className={`telemetry mt-1 text-[10px] text-zinc-500 ${hideWhenLow}`}>
+                {(race.track.length / 1000).toFixed(2)} km · {ELEVATION}× elevation
+              </div>
             </div>
-            <LocalTime race={race} />
-            <div className={`telemetry mt-1 text-[10px] text-zinc-500 ${hideWhenLow}`}>
-              {(race.track.length / 1000).toFixed(2)} km · {ELEVATION}× elevation
-            </div>
+            <Compass
+              dialRef={dial}
+              onClick={cameraMode === 'follow' ? null : () => mapCamera.current?.northUp()}
+              className={`${panel} ${smallWhenLow}`}
+            />
           </div>
           <DataWarning meta={race.meta} />
         </div>
@@ -267,7 +285,7 @@ export function RaceViewport({
               Space play/pause · ↑↓ driver · ←→ event
             </div>
             <div className="hidden text-[11px] text-zinc-500 sm:block">
-              Home whole circuit · Enter follows the selected driver
+              Home whole circuit · N north up · Enter follows the selected driver
             </div>
           </div>
         )}

@@ -734,7 +734,7 @@ for (const [name, viewport] of [
     await page.getByRole('button', { name: 'Follow selected driver' }).click()
     const box = (await weather.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
-    for (const other of ['track-card', 'car-telemetry']) {
+    for (const other of ['track-card', 'compass', 'car-telemetry']) {
       const { x, y, width, height } = (await page.getByTestId(other).boundingBox())!
       const apart = x + width <= box.x || y + height <= box.y || y >= box.y + box.height
       expect(apart, `the weather covers ${other}`).toBe(true)

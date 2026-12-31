@@ -96,6 +96,7 @@ const CAMERA_KEYS: Record<string, (camera: MapCameraHandle, shift: boolean) => v
   '=': zoomIn,
   '-': zoomOut,
   _: zoomOut,
+  n: (camera) => camera.northUp(),
   home: (camera) => camera.overview(),
 }
 
