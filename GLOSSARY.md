@@ -31,6 +31,9 @@ _Avoid_: speed
 
 **Track status**: The marshalling state at a point in the race window: green, yellow, safety car, virtual safety car, or red flag.
 
+**Stoppage**: The part of a race from a red flag until the race resumes. The race clock runs on through it.
+_Avoid_: red flag (for the length of time), suspension
+
 **Race position**: A driver's official place in the running order, from 1 to 20. The replay uses the timing feed, not a recomputation from geometry.
 
 **Interval**: The time in seconds between a driver and the nearest running car ahead in race position. It is how long ago that car passed the point where the driver is now. A driver one or more full laps behind that car has an interval in laps, not seconds.
@@ -52,6 +55,20 @@ _Avoid_: strategy view, tyre strategy
 
 **Places gained**: The recent change in a driver's race position. It counts places, never time.
 _Avoid_: delta
+
+## Ghost race
+
+**Ghost race**: A race of another season at the same circuit, earlier or later, shown over the open race as ghost cars. Both races start together and run at the same rate, with the stoppages of both left out, so one can be laps ahead of the other. Only its cars are shown: the race positions, events, track status and weather are always those of the open race.
+_Avoid_: last year's race (it can be any other season), comparison race
+
+**Ghost car**: A car of the ghost race, drawn translucent on the open race's track.
+_Avoid_: ghost (alone), shadow
+
+**Labelled ghost car**: The one ghost car with a label, such as `VER 2025`, and the one the ghost gap is measured to. It is the winner of the ghost race until the viewer chooses another. It is never the followed driver.
+_Avoid_: selected ghost, followed ghost
+
+**Ghost gap**: The time between the followed driver and the labelled ghost car passing the same point on the same lap, with the stoppages of both races left out. It is always a time, even when the two are more than a lap apart.
+_Avoid_: gap (alone), interval, delta
 
 ## Camera
 
