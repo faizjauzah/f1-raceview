@@ -67,6 +67,9 @@ _Avoid_: chase view, onboard
 **Overview**: The place of the camera from which the whole circuit shows, in the free view or the top-down view. Every race starts there.
 _Avoid_: default view, reset, home
 
+**Compass**: The dial over the track that shows where north is in the current view. In the free view and the top-down view, clicking it turns the view until north is up, without a change of place, zoom, or tilt. In the follow view it only shows the direction.
+_Avoid_: reset, north button
+
 ## Telemetry
 
 **Car telemetry**: The followed driver's one-second engine and control samples: car speed, gear, throttle, brake, and DRS state.

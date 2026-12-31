@@ -6,6 +6,7 @@ import {
   approach,
   dragGround,
   eyeOf,
+  faceNorth,
   FLAT,
   moveBy,
   overviewPose,
@@ -27,6 +28,8 @@ export type MapCameraHandle = {
   overview: () => void
   /** Zooms on the middle of the view; below 1 is closer. */
   zoom: (factor: number) => void
+  /** Turns the view until north is up, in the same place. */
+  northUp: () => void
   /** Goes to the next turn along the lap, or the previous one. */
   nextTurn: (direction: 1 | -1) => void
   /** Goes to a turn, by its place in the circuit's list of corners. */
@@ -146,6 +149,11 @@ export function MapCamera({
         glide(overviewPose(mode, aspect), null)
         state.overview = true
         state.tilt = overviewPose('free', aspect).polar
+      },
+      northUp: () => {
+        // The overview faces north already.
+        if (mode === 'follow' || state.overview) return
+        glide(faceNorth(state.goal, surface), state.turn)
       },
       nextTurn: (direction: 1 | -1) => {
         const count = corners.length

@@ -255,6 +255,11 @@ export function turnBy(pose: Pose, azimuth: number, polar: number, surface: Surf
   return clearGround(turned, surface)
 }
 
+/** Turns the view until north is up, around the middle of the view. */
+export function faceNorth(pose: Pose, surface: Surface): Pose {
+  return clearGround({ ...pose, azimuth: 0 }, surface)
+}
+
 /** Tilts the view down where the camera would be under the ground, or in a hill. */
 export function clearGround(pose: Pose, surface: Surface, clearance = CLEARANCE): Pose {
   let clear = pose

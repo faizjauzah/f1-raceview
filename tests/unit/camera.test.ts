@@ -7,6 +7,7 @@ import {
   clearGround,
   dragGround,
   eyeOf,
+  faceNorth,
   FLAT,
   MAX_DISTANCE,
   MIN_DISTANCE,
@@ -174,6 +175,22 @@ test('turning level around any turn does not make the view sway or jump', () => 
 test('the camera turns the short way round', () => {
   const to = { ...tilted, azimuth: 0.1 }
   near(between({ ...tilted, azimuth: Math.PI * 2 - 0.1 }, to, 0.5).azimuth, 0, 1e-9, 'azimuth')
+})
+
+test('facing north turns the view and keeps its place, zoom and tilt', () => {
+  assert.deepEqual(faceNorth(tilted, level), { ...tilted, azimuth: 0 })
+  const north = { ...tilted.target, z: tilted.target.z - 5 }
+  const shown = project(faceNorth(tilted, level), north, 1.5)!
+  near(shown.x, 0, 1e-9, 'x')
+  assert.ok(shown.y > 0)
+})
+
+test('facing north keeps the camera out of the hills', () => {
+  const { corners, surface } = circuit('spa-francorchamps-2025.json')
+  for (const target of corners) {
+    const eye = eyeOf(faceNorth({ target, distance: 12, azimuth: 2, polar: 1.55 }, surface))
+    assert.ok(eye.y - surface(eye.x, eye.z) > 0.3)
+  }
 })
 
 test('a pose is the same after a round trip through the place of its camera', () => {

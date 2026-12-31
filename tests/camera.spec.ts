@@ -12,6 +12,8 @@ const middle = async (page: Page, turn: string) => {
 
 /** The place of a turn's marker once the camera has come to rest. */
 async function settled(page: Page, turn: string) {
+  // A marker behind the camera is hidden, until the camera has moved on far enough.
+  await expect(marker(page, turn)).toBeVisible()
   let last = await middle(page, turn)
   let still = 0
   // More than one look without movement, because a slow machine can take that long for a frame.
@@ -39,6 +41,25 @@ const centre = async (page: Page) => {
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y)
+
+/** How far the compass is turned clockwise, in degrees from -180 to 180. */
+const heading = (page: Page) =>
+  page.getByTestId('compass').locator('svg').evaluate((dial) => {
+    const { a, b } = new DOMMatrix(getComputedStyle(dial).transform)
+    return (Math.atan2(b, a) * 180) / Math.PI
+  })
+
+/** Waits until the compass, and so the view, is turned well away from north. */
+const turnedAway = (page: Page) =>
+  expect.poll(async () => Math.abs(await heading(page))).toBeGreaterThan(30)
+
+async function rightDrag(page: Page, x: number, y: number) {
+  const hand = await centre(page)
+  await page.mouse.move(hand.x, hand.y)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(hand.x + x, hand.y + y, { steps: 8 })
+  await page.mouse.up({ button: 'right' })
+}
 
 async function open(page: Page) {
   await page.goto('/?race=austin-2025')
@@ -136,6 +157,57 @@ test('T, plus, minus and Home move the camera', async ({ page }) => {
   expect(await spread(page)).toBeLessThan(close)
 })
 
+test('the compass turns with the view, and a click or N turns it north in place', async ({ page }) => {
+  await open(page)
+  const compass = page.getByTestId('compass')
+  const status = page.getByTestId('turn-status')
+  expect(await heading(page)).toBeCloseTo(0, 0)
+
+  for (const name of ['Free view', 'Top-down view']) {
+    await button(page, name).click()
+    await settled(page, '1')
+    await marker(page, '11').click()
+    const place = await settled(page, '11')
+    const before = await spread(page, '11')
+
+    await rightDrag(page, 150, 0)
+    await turnedAway(page)
+    await compass.click()
+    await expect.poll(async () => Math.abs(await heading(page))).toBeLessThan(0.5)
+    expect(distance(await settled(page, '11'), place)).toBeLessThan(5)
+    expect(Math.abs((await spread(page, '11')) - before)).toBeLessThan(5)
+  }
+
+  await rightDrag(page, -150, 0)
+  await turnedAway(page)
+  await viewport(page).focus()
+  await page.keyboard.press('n')
+  await expect.poll(async () => Math.abs(await heading(page))).toBeLessThan(0.5)
+
+  // At a turn, facing north does not lose the place in the lap.
+  await marker(page, '11').click()
+  await expect(status).toHaveText('Turn 11 in view.')
+  await compass.click()
+  await expect(status).toHaveText('Turn 11 in view.')
+})
+
+test('in the follow view the compass shows the direction and cannot be clicked', async ({ page }) => {
+  await open(page)
+  await expect(page.getByTestId('compass')).toBeEnabled()
+  await viewport(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('compass')).toBeDisabled()
+  // The grid at Austin does not face north, so the chase camera turns the dial.
+  await expect.poll(async () => Math.abs(await heading(page))).toBeGreaterThan(20)
+  await page.waitForTimeout(1500)
+  const before = await heading(page)
+  await page.keyboard.press('n')
+  await page.waitForTimeout(800)
+  expect(Math.abs((await heading(page)) - before)).toBeLessThan(2)
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('compass')).toBeEnabled()
+})
+
 test('leaving the follow view returns to the same place; a new race starts wide', async ({
   page,
 }) => {
@@ -183,6 +255,15 @@ test('an event moves the camera only when its place is out of view', async ({ pa
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the compass fits between the track card and the weather', async ({ page }) => {
+    await open(page)
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!
+    const [card, compass, weather] = [await box('track-card'), await box('compass'), await box('weather')]
+    expect(compass.x).toBeGreaterThanOrEqual(card.x + card.width)
+    expect(compass.x + compass.width).toBeLessThanOrEqual(weather.x)
+    expect(compass.width).toBeGreaterThanOrEqual(40)
+  })
 
   test('one finger moves, a pinch zooms, and a tap goes to a turn', async ({ page }) => {
     await open(page)
