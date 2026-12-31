@@ -133,6 +133,23 @@ _Avoid_: pending penalty, open penalty
 **Retirement**: The moment a DNF's car stops for good, with the place it stopped and the race position held at the end of the last completed lap. When no stop is known, it is the end of that lap. The cause is never stated, because the feed does not give one.
 _Avoid_: crash, breakdown
 
+## Result
+
+**Official result**: The published final order of a race, with every penalty and disqualification applied. It is the source's own final result, never calculated from the penalties. It does not change the race position the replay shows.
+_Avoid_: classification (alone), final race position
+
+**Finish order**: The order in which the cars finished on track, before the penalties and disqualifications of the official result. It comes from the times at which the cars crossed the line, not from the replay, which ends at the winner's chequered flag.
+_Avoid_: provisional result (it can already have penalties in it), grid
+
+**Result change**: The places a driver gains or loses between the finish order and the official result. It shows what penalties and disqualifications did, never what happened on track.
+_Avoid_: places gained (a recent change during the race), delta
+
+**Disqualification**: The removal of a driver from the official result, which moves every driver behind them up a place. It is not a penalty, and the source gives no reason for it.
+_Avoid_: DNF (that driver did not finish), exclusion
+
+**Finish screen**: The view of the official result that opens when playback reaches the end of the race window. It cannot be opened earlier, so it never gives the result away.
+_Avoid_: results page, podium
+
 ## Geometry
 
 **Corner marker**: A numbered point supplied by the circuit metadata, used to label turns, to locate an overtake, and to bring a turn into view. A circuit whose metadata has no corners has none.
